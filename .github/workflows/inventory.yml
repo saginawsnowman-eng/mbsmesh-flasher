@@ -1,0 +1,14 @@
+name: Inventory
+on:
+  push:
+    branches: [inventory]
+permissions:
+  contents: read
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 inventory.py
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
