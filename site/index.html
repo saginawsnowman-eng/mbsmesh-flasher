@@ -1,33 +1,60 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MBSmesh flasher</title>
+<link rel="icon" href="favicon.png">
 <style>
-:root{color-scheme:light dark}
-body{font:16px/1.5 system-ui,sans-serif;max-width:34rem;margin:2rem auto;padding:0 1rem}
-label{display:block;margin:.6rem 0}input:not([type=checkbox]),select{display:block;width:100%;box-sizing:border-box;font:inherit;padding:.4rem}
-button{font:inherit;padding:.6rem 1rem;margin:.3rem 0}
-.notice{border:2px solid;border-radius:.4rem;padding:.2rem .8rem}
+/* Colours and layout follow mbsmesh.com */
+:root{color-scheme:dark;--bg:#0f1417;--card:#161d22;--code:#0b0f12;--line:#26323a;--text:#f1f5f9;--muted:#94a3b8;--teal:#22c58b;--purple:#8b5cf6;--gradient:linear-gradient(135deg,#22c58b,#8b5cf6)}
+*{box-sizing:border-box}
+body{font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text);margin:0}
+header{text-align:center;padding:2rem 1rem 1.5rem;border-bottom:1px solid var(--line);background:radial-gradient(circle at top,rgba(34,197,139,.08),transparent 60%)}
+header img{width:160px;height:160px;border-radius:50%;box-shadow:0 0 30px rgba(139,92,246,.2)}
+h1{font-size:2.25rem;letter-spacing:.05em;margin:.8rem 0 .2rem;line-height:1.2}
+header p{color:var(--muted);margin:.2rem 0}
+main{max-width:40rem;margin:0 auto;padding:1.5rem 1rem}
+.box{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--teal);border-radius:12px;padding:1.25rem;margin-bottom:1.5rem}
+.box.purple{border-left-color:var(--purple)}
+h2{font-size:1.3rem;margin:0 0 .75rem;width:fit-content;background:var(--gradient);-webkit-background-clip:text;background-clip:text;color:transparent}
+h2 small{-webkit-text-fill-color:var(--muted)}
+a{color:var(--teal)}
+label{display:block;margin:.6rem 0}
+input:not([type=checkbox]),select{display:block;width:100%;font:inherit;padding:.5rem;background:var(--code);color:var(--text);border:1px solid var(--line);border-radius:8px}
+input[type=checkbox]{accent-color:var(--teal)}
+button{font:inherit;font-weight:600;padding:.6rem 1.2rem;margin:.3rem 0;background:var(--code);color:var(--text);border:1px solid var(--line);border-radius:8px;cursor:pointer}
+button:hover{border-color:var(--teal)}
+button:disabled{opacity:.5;cursor:default}
+#flash,#setup{background:var(--gradient);border:0;color:#fff}
+:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.notice{border:1px solid var(--teal);border-radius:12px;padding:.2rem 1.25rem;margin-bottom:1.5rem;background:linear-gradient(90deg,rgba(34,197,139,.16),rgba(139,92,246,.22))}
 [hidden]{display:none!important}
-pre{white-space:pre-wrap;border:1px solid;padding:.7rem;min-height:6rem}
-#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(9rem,1fr));gap:.5rem;max-height:22rem;overflow:auto}
-#cards button{margin:0;font-size:.85rem}#cards button[aria-pressed=true]{outline:3px solid}
-#cards img{display:block;width:100%;height:6rem;object-fit:contain;background:#fff;margin-bottom:.3rem}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--code);border:1px solid var(--line);border-radius:8px;padding:1rem;min-height:6rem;color:var(--teal);font-size:.9rem;margin:0 0 1.5rem}
+#map{border-radius:8px}
+#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(9rem,1fr));gap:.5rem;max-height:22rem;overflow:auto;padding:4px}
+#cards button{margin:0;font-size:.85rem}#cards button[aria-pressed=true]{outline:3px solid var(--teal)}
+#cards img{display:block;width:100%;height:6rem;object-fit:contain;background:#fff;border-radius:6px;margin-bottom:.3rem}
 </style><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 </head><body>
+<header>
+<img src="logo.png" alt="MBS Mesh logo: Midland, Bay City, Saginaw" width="160" height="160">
 <h1>MBSmesh flasher</h1>
 <p>Adapted from Keymind Cascade</p>
+<p><a href="https://mbsmesh.com">← mbsmesh.com</a></p>
+</header>
+<main>
+<div class="box">
 <h2>About this project</h2>
 <p>MBSmesh is the MeshCore network around Midland, Bay City and Saginaw, Michigan (<a href="https://mbsmesh.com">mbsmesh.com</a>). A mesh works better when its repeaters share the same radio and routing settings, and each one has an ID that no nearby repeater uses.</p>
 <p>This flasher is designed to be a one-stop shop for getting a repeater up and set up to the MBS voluntary standard. It installs Keymind Cascade firmware, applies the MBS settings, checks the new repeater’s ID against the repeaters it knows about, and adds “mbsmesh.com” to the name so neighbours can find the group.</p>
+</div>
 
 <div class="notice">
 <p><strong>Experimental. Use at your own risk.</strong> Neither MBSmesh nor its admins are responsible for any adverse outcomes, including damaged devices, lost data or network problems.</p>
 <label><input type="checkbox" id="agree"> I understand and accept this</label>
 </div>
 
+<div class="box purple">
 <p>Use Chrome or Edge on a computer with a USB data cable.</p>
-
 <h2>1. Flash Keymind Cascade <small id="ver"></small></h2>
 <label>Find your board<input id="search" type="search" placeholder="For example: T096, RAK, Heltec v3"></label>
 <div id="cards"></div>
@@ -37,7 +64,8 @@ pre{white-space:pre-wrap;border:1px solid;padding:.7rem;min-height:6rem}
 <button id="flash">Flash firmware</button>
 
 <button type="button" id="done">My board is already flashed</button>
-<section id="step2" hidden>
+</div>
+<section id="step2" class="box" hidden>
 <h2>2. Configure</h2>
 <label>Repeater name (up to 11 characters, “ mbsmesh.com” is added)<input id="name" maxlength="11"></label>
 <p>Will show as: <strong id="preview">mbsmesh.com</strong></p>
@@ -60,6 +88,7 @@ pre{white-space:pre-wrap;border:1px solid;padding:.7rem;min-height:6rem}
 </section>
 <pre id="log" aria-live="polite"></pre>
 
+<div class="box purple">
 <h2>Credits</h2>
 <p>This project stands on other people’s work. MBSmesh did not write the firmware.</p>
 <ul>
@@ -71,6 +100,8 @@ pre{white-space:pre-wrap;border:1px solid;padding:.7rem;min-height:6rem}
 <li>Repeater lists: <a href="https://map.meshcore.io">MeshCore map</a>, <a href="https://cs.tarratt.net">CoreScope at cs.tarratt.net</a> and <a href="https://meshmapper.net">MeshMapper</a>, when available</li>
 </ul>
 <p><a href="licenses.txt">Licence texts</a></p>
+</div>
+</main>
 
 <script type="module">
 // MBS Mesh settings (match mbsmesh.com/#repeater-settings)
