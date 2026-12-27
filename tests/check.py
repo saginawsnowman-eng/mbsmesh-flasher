@@ -28,6 +28,8 @@ def code():
     need('id="agree"' in page and "Use at your own risk" in page, "risk notice is missing")
     need("if(!agreed()) return;" in page, "risk box no longer guards the buttons")
     need("Credits" in page, "credits are missing")
+    need(subprocess.run(["node", "--input-type=module", "--check"], input=read("site/dfu.js"), text=True).returncode == 0, "dfu.js has an error")
+    need("Rastislav Vysoky" in read("site/dfu.js"), "dfu.js lost its credit")
     tools = page[page.index("async function check()"):page.index("for(const [id,fn]")]
     need("prv.key" not in tools, "the settings checker must never change the identity key")
     need(read("site/licenses.txt").count("Permission is hereby granted") >= 3, "licence texts are incomplete")
@@ -48,7 +50,12 @@ def data():
         full = os.path.join("site", path)
         need(os.path.isfile(full) and os.path.getsize(full) > 10_000, "missing or tiny file " + path)
         need(os.path.getsize(full) < 25 * 1024 * 1024, "too big for Cloudflare: " + path)
-    print(f"{len(boards)} repeater builds, {len(companions)} companion builds, {len(boot)} bootloader matches")
+    dfu = manifest["dfu"]
+    need(len(dfu) >= 10, f"only {len(dfu)} USB update packages")
+    for path in dfu.values():
+        full = os.path.join("site", path)
+        need(os.path.isfile(full) and 10_000 < os.path.getsize(full) < 25 * 1024 * 1024, "bad USB package " + path)
+    print(f"{len(boards)} repeater builds, {len(companions)} companion builds, {len(boot)} bootloader matches, {len(dfu)} USB packages")
     if os.environ.get("SKIP_NODES"): return
     nodes = json.loads(read("site/nodes.json"))
     need(len(nodes["nodes"]) >= 10, f"only {len(nodes['nodes'])} repeaters in the ID list")

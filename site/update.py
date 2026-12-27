@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Run hourly on a server (cron). Writes manifest.json, nodes.json and fw/ next to this file."""
-import hashlib, json, math, os, re, time, urllib.request
+import hashlib, io, json, math, os, re, time, urllib.request, zipfile
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 CENTER, RADIUS_KM = (43.55, -84.05), 160   # Tri-Cities
 MESHMAPPER = "https://mbs.meshmapper.net/"
+WESTMICH = "https://map.westmichmesh.org"
 
 def get(url):
     headers = {"User-Agent": "mbsmesh"}
@@ -13,7 +14,7 @@ def get(url):
         headers["X-API-Key"] = os.environ["MESHMAPPER_API_KEY"]
     # GitHub hiccups are worth waiting out. The node servers are slow, so don't keep hammering them.
     attempts = 7 if "github" in url else 2
-    wait = 60 if url.startswith("https://cs.tarratt.net/") else 300
+    wait = 60 if url.startswith(("https://cs.tarratt.net/", WESTMICH)) else 300
     for attempt in range(attempts):
         try:
             return urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=wait).read()
@@ -42,6 +43,19 @@ def hardware(name):
     hw = re.split(r"_(?:repeater|companion)", name, flags=re.I)[0]
     return re.sub(r"_(?:unified|femon|femoff|lora_ota)$", "", hw)
 
+def usb_package(assets, uf2_name, uf2_path, manifest):
+    """The same build as a serial DFU package, so nRF52 boards can be flashed from the page."""
+    zips = [a for a in assets if a["name"] == uf2_name[:-4] + ".zip"]
+    if not zips: return
+    path = fetch("fw", zips[0]["name"], ".zip", zips[0]["browser_download_url"], zips[0].get("digest"))
+    try:
+        with zipfile.ZipFile(path) as z:
+            app = json.loads(z.read("manifest.json"))["manifest"]["application"]
+            if {app["bin_file"], app["dat_file"]} <= set(z.namelist()):
+                manifest["dfu"][uf2_path] = path
+    except (zipfile.BadZipFile, KeyError, ValueError) as e:
+        print(f"not a USB package: {zips[0]['name']}: {e}")
+
 def builds(assets, manifest):
     boards = {}
     for a in assets:
@@ -55,6 +69,7 @@ def builds(assets, manifest):
         if "reduced-ota" in name: board += " reduced sensors"
         boards[board] = fetch("fw", name, ext, a["browser_download_url"], a.get("digest"))
         manifest["originals"][board] = name
+        if ext == ".uf2": usb_package(assets, name, boards[board], manifest)
         manifest["hardware"][board] = hardware(name)
     return boards
 
@@ -69,7 +84,7 @@ def firmware():
     repeaters = [a for r in rels if r["tag_name"] in wanted for a in r["assets"] if "_repeater" in a["name"].lower()]
     companions = [a for r in rels if r["tag_name"] == version for a in r["assets"] if "_companion_radio" in a["name"]]
     os.makedirs("fw", exist_ok=True)
-    manifest = {"version": version.split("-halo")[0], "originals": {}, "hardware": {}}
+    manifest = {"version": version.split("-halo")[0], "originals": {}, "hardware": {}, "dfu": {}}
     manifest["boards"] = builds(repeaters, manifest)
     manifest["companions"] = builds(companions, manifest)
     if not manifest["boards"]: raise SystemExit("No firmware found; keeping the old manifest")
@@ -95,20 +110,39 @@ def bootloaders():
     print("UF2 boards without one:", ", ".join(sorted(uf2 - set(manifest["boot"]))))
     save("manifest.json", json.dumps(manifest).encode())
 
-def corescope():
-    """Repeaters and rooms your own analyzer has heard, with or without a location."""
+def analyzer(base):
+    """Repeaters and rooms a CoreScope analyzer has heard: {key: node}."""
     found = {}
     for role in ("repeater", "room"):
         offset = 0
         while True:
-            r = json.loads(get(f"https://cs.tarratt.net/api/nodes?role={role}&limit=200&offset={offset}"))
+            r = json.loads(get(f"{base}/api/nodes?role={role}&limit=200&offset={offset}"))
             batch = r["nodes"]
             for n in batch:
                 key = str(n.get("public_key", "")).lower()
-                if len(key) == 64: found[key] = n.get("name") or "?"
+                if len(key) == 64: found[key] = n
             offset += len(batch)
             if not batch or offset >= r.get("total", 0): break
-    if not found: raise SystemExit("CoreScope returned no repeaters; keeping the old list")
+    if not found: raise SystemExit("The analyzer returned no repeaters")
+    return found
+
+def corescope():
+    return {k: n.get("name") or "?" for k, n in analyzer("https://cs.tarratt.net").items()}
+
+def km(lat, lon):
+    """Distance from the Tri-Cities."""
+    a, b, y, x = map(math.radians, (*CENTER, lat, lon))
+    h = math.sin((y-a)/2)**2 + math.cos(a)*math.cos(y)*math.sin((x-b)/2)**2
+    return 12742*math.asin(math.sqrt(h))
+
+def west_michigan():
+    """West Michigan Mesh's analyzer, used with their permission. Covers far more than our area."""
+    found = {}
+    for key, n in analyzer(WESTMICH).items():
+        try: lat, lon = float(n.get("lat") or 0), float(n.get("lon") or 0)
+        except (TypeError, ValueError): lat = lon = 0
+        # Keep ones near us, and ones with no location since they could be.
+        if (not lat and not lon) or km(lat, lon) <= RADIUS_KM: found[key] = n.get("name") or "?"
     return found
 
 FLASHER = "https://raw.githubusercontent.com/meshcore-dev/flasher.meshcore.io/main/"
@@ -168,12 +202,12 @@ def meshmapper():
 
 def nodes():
     found, missing = {}, []
-    sources = [("public map", public_map), ("CoreScope", corescope)]
+    sources = [("public map", public_map), ("CoreScope", corescope), ("West Michigan", west_michigan)]
     if os.environ.get("MESHMAPPER_API_KEY"): sources.append(("MeshMapper", meshmapper))
     for label, source in sources:
         try:
             found.update(source())
-            print(label, "ok", flush=True)
+            print(label, "ok, total now", len(found), flush=True)
         except (Exception, SystemExit) as e:
             missing.append(label)
             print(f"::warning::{label} failed: {e}", flush=True)

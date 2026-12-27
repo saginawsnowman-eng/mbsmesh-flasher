@@ -29,6 +29,8 @@ button:disabled{opacity:.5;cursor:default}
 [hidden]{display:none!important}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--code);border:1px solid var(--line);border-radius:8px;padding:1rem;min-height:6rem;color:var(--teal);font-size:.9rem;margin:0 0 1.5rem}
 #map{border-radius:8px}
+#manual>summary{cursor:pointer;margin:.5rem 0}
+#dfuflash{background:var(--gradient);border:0;color:#fff}
 #cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(9rem,1fr));gap:.5rem;max-height:22rem;overflow:auto;padding:4px}
 #cards button{margin:0;font-size:.85rem}#cards button[aria-pressed=true]{outline:3px solid var(--teal)}
 #cards img{display:block;width:100%;height:6rem;object-fit:contain;background:#fff;border-radius:6px;margin-bottom:.3rem}
@@ -86,14 +88,22 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--code);border:1p
 <button type="button" id="boot">Download bootloader update</button>
 </div>
 <label><input type="checkbox" id="erase"> Erase everything first (ESP32 first install)</label>
+<div id="dfubox" hidden>
+<p><strong>Flash over USB (easiest).</strong> Plug the board in, then click the two buttons in order. Each time, pick the board in the list Chrome shows.</p>
+<button type="button" id="dfumode">1. Put board in update mode</button>
+<button type="button" id="dfuflash">2. Flash firmware</button>
+<p>If button 1 does nothing, press reset twice quickly and go straight to button 2.</p>
+</div>
+<details id="manual" open>
+<summary hidden>Or copy the file yourself (drag and drop)</summary>
 <ol id="uf2steps" hidden>
-<li>This board is flashed by copying a file, so the button below only downloads it.</li>
+<li>The button below only downloads the file. It does not flash the board.</li>
 <li>Press reset twice quickly (on a T1000-E, hold its button and reconnect the cable twice quickly) so the USB drive appears.</li>
 <li>Drag the downloaded <code>.uf2</code> file onto that drive and wait for the drive to disappear.</li>
 <li>Then click “My board is already flashed”.</li>
 </ol>
 <button id="flash">Flash firmware</button>
-
+</details>
 <button type="button" id="done">My board is already flashed</button>
 </div>
 <section id="step2" class="box" hidden>
@@ -152,8 +162,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--code);border:1p
 <li><a href="https://github.com/meshcore-dev/MeshCore">MeshCore</a> firmware, © 2025 Scott Powell / rippleradios.com and contributors (MIT)</li>
 <li>Keymind Cascade builds published by <a href="https://github.com/mikecarper/MeshCore/releases">mikecarper</a>, downloaded unmodified</li>
 <li><a href="https://github.com/mikecarper/Adafruit_nRF52_Bootloader_OTAFIX">OTAFIX nRF52 bootloader</a> (MIT), published by mikecarper, building on <a href="https://github.com/oltaco/Adafruit_nRF52_Bootloader_OTAFIX">oltaco’s OTAFIX</a> and the Adafruit nRF52 bootloader</li>
+<li>USB flashing for nRF52 boards adapted from the <a href="https://github.com/meshcore-dev/flasher.meshcore.io">MeshCore web flasher</a>, © 2025 Rastislav Vysoky (MIT)</li>
 <li>Board names and pictures from the <a href="https://github.com/meshcore-dev/flasher.meshcore.io">MeshCore web flasher</a>, © 2025 Rastislav Vysoky (MIT)</li>
 <li><a href="https://github.com/espressif/esptool-js">esptool-js</a> by Espressif (Apache-2.0), <a href="https://github.com/paulmillr/noble-ed25519">noble-ed25519</a> by Paul Miller (MIT), <a href="https://leafletjs.com">Leaflet</a> (BSD-2-Clause)</li>
+<li>Thank you to <a href="https://www.westmichmesh.org">West Michigan Mesh</a> for sharing the node list from their <a href="https://www.westmichmesh.org/analyzer">CoreScope analyzer</a></li>
 <li>Maps and address search: <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></li>
 <li>Repeater lists: <a href="https://map.meshcore.io">MeshCore map</a>, <a href="https://cs.tarratt.net">CoreScope at cs.tarratt.net</a> and <a href="https://meshmapper.net">MeshMapper</a>, when available</li>
 </ul>
@@ -236,10 +248,14 @@ function showBoards(){
 }
 
 const bootFor=b=>manifest?.boot?.[manifest.hardware?.[b]];
+const dfuFor=b=>files()[b]?.endsWith(".uf2")?manifest?.dfu?.[files()[b]]:undefined;
 function showBoot(b){
   // UF2 boards can't be flashed from the browser: say so before they click.
   const uf2=!!files()[b]?.endsWith(".uf2");
   $("uf2steps").hidden=!uf2; $("erase").parentElement.hidden=uf2; $("flash").textContent=uf2?"Download firmware":"Flash firmware";
+  // Boards with a USB update package flash from the page; drag and drop stays available underneath.
+  const usb=!!dfuFor(b);
+  $("dfubox").hidden=!usb; $("manual").open=!usb; $("manual").querySelector("summary").hidden=!usb;
   const x=bootFor(b); $("bootbox").hidden=!x; $("sense").hidden=!x?.name.includes("xiao_nrf52840_ble");
   if(x){$("bootver").textContent=x.version.replace(/^v[\d.]+-OTAFIX/,"");$("bootname").textContent=x.label}
 }
@@ -369,6 +385,28 @@ async function flash(){
     await loader.writeFlash({fileArray:[{data,address:0}],flashSize:"keep",flashMode:"keep",flashFreq:"keep",eraseAll:$("erase").checked,compress:true});
     await loader.after(); reveal(); log("Flashed. Unplug the board and plug it back in (if it has a battery, press reset instead), then do step 2.");
   }finally{await transport.disconnect()}
+}
+
+// Opening the port at 1200 baud tells an nRF52 board to restart in update mode.
+async function dfumode(){
+  if(!dfuFor($("board").value)) throw new Error("Pick your board first.");
+  const p=await navigator.serial.requestPort();
+  const {Dfu}=await import("./dfu.js");
+  await Dfu.forceDfuMode(p);
+  log("The board is restarting in update mode. Wait 5 seconds, then click “2. Flash firmware” and pick it again (its name may have changed).");
+}
+
+async function dfuflash(){
+  const pack=dfuFor($("board").value);
+  if(!pack) throw new Error("Pick your board first.");
+  const p=await navigator.serial.requestPort();
+  const res=await fetch(pack); if(!res.ok) throw new Error("Firmware download failed.");
+  const {Dfu}=await import("./dfu.js");
+  log("Flashing over USB. Don't unplug.");
+  let shown=0;
+  try{await new Dfu(p).dfuUpdate(await res.blob(),n=>{if(n>=shown+10||n===100&&shown<100){shown=n;log("  "+n+"%")}})}
+  catch(e){throw new Error("Flashing over USB failed: "+e.message+"\nPress reset twice quickly so the board is in update mode, then click “2. Flash firmware” again. If it keeps failing, use drag and drop.")}
+  reveal(); log("Flashed. Wait 10 seconds for the board to restart, then do step 2.");
 }
 
 async function setupCompanion(){
@@ -504,7 +542,10 @@ async function check(){
   }
   $("summary").textContent=(name??"This board")+(lat!==null&&lon!==null?" at "+(+lat).toFixed(4)+", "+(+lon).toFixed(4):"")+
     ": "+good+" match, "+bad+" differ"+(unread?", "+unread+" couldn't be read":"")+".";
-  $("results").hidden=false; log("Check finished. Nothing was changed.");
+  $("results").hidden=false;
+  // Put the findings in the message box too, so one copy holds everything.
+  log($("summary").textContent); for(const e of $("report").children) log("  "+e.textContent.trim());
+  log("Check finished. Nothing was changed.");
 }
 
 async function apply(){
@@ -531,7 +572,7 @@ async function apply(){
   log("Changes sent. The board is restarting. Check it again in about 10 seconds.");
 }
 
-for(const [id,fn] of Object.entries({flash,setup,verify,check,apply})) $(id).onclick=async()=>{
+for(const [id,fn] of Object.entries({flash,dfumode,dfuflash,setup,verify,check,apply})) $(id).onclick=async()=>{
   if(!agreed()) return;
   if(!navigator.serial) return log("This browser has no USB serial support. Use Chrome or Edge.");
   $(id).disabled=true;
