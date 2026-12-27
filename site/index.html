@@ -282,7 +282,7 @@ async function open(retry){
     buf=""; await write("ver"); await wait(1500); heard+=buf;
     if(buf.includes("->")){log("Board firmware "+buf.split("->").pop().trim());return}
   }
-  throw new Error("No answer from the board. Press reset once, wait 10 seconds and try again. Check you picked the right USB port."+(heard.trim()?"\nThe board sent: "+heard.slice(-300):"\nThe board sent nothing."));
+  throw new Error("No answer from the board. Unplug the board and plug it back in (if it has a battery, press reset instead), wait 10 seconds and try again. Check you picked the right USB port."+(heard.trim()?"\nThe board sent: "+heard.slice(-300):"\nThe board sent nothing."));
 }
 async function write(t){if(!port?.writable)throw new Error("USB connection lost. Unplug the board, plug it back in, wait 10 seconds and click the button again.");const w=port.writable.getWriter();await w.write(new TextEncoder().encode(t+"\r"));w.releaseLock()}
 async function close(){try{await reader.cancel();reader.releaseLock();await port.close()}catch{} port=null}
@@ -357,7 +357,7 @@ async function flash(){
     const loader=new ESPLoader({transport,baudrate:460800});
     await loader.main(); log("Flashing. Don't unplug.");
     await loader.writeFlash({fileArray:[{data,address:0}],flashSize:"keep",flashMode:"keep",flashFreq:"keep",eraseAll:$("erase").checked,compress:true});
-    await loader.after(); reveal(); log("Flashed. Press reset, then do step 2.");
+    await loader.after(); reveal(); log("Flashed. Unplug the board and plug it back in (if it has a battery, press reset instead), then do step 2.");
   }finally{await transport.disconnect()}
 }
 
