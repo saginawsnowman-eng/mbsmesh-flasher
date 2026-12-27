@@ -8,7 +8,12 @@ def get(url):
     headers = {"User-Agent": "mbsmesh"}
     if url.startswith("https://api.github.com/") and os.environ.get("GITHUB_TOKEN"):
         headers["Authorization"] = "Bearer " + os.environ["GITHUB_TOKEN"]
-    return urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=300).read()
+    for attempt in range(4):
+        try:
+            return urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=300).read()
+        except OSError:
+            if attempt == 3: raise
+            time.sleep(15 * (attempt + 1))
 
 def save(path, data):
     with open(path + ".tmp", "wb") as f:
@@ -88,7 +93,7 @@ def pictures():
     manifest["info"] = info
     save("manifest.json", json.dumps(manifest).encode())
 
-def nodes():
+def public_map():
     data = json.loads(get("https://map.meshcore.io/api/v1/nodes"))
     if isinstance(data, dict): data = data.get("nodes") or data.get("data") or []
     found, usable = {}, 0
@@ -105,8 +110,19 @@ def nodes():
         if 12742*math.asin(math.sqrt(h)) <= RADIUS_KM:
             found[key] = n.get("adv_name") or "?"
     if not usable: raise SystemExit("Map format changed; keeping the old list")
-    found.update(corescope())
-    save("nodes.json", json.dumps({"time": time.time(), "nodes": found}).encode())
+    return found
+
+def nodes():
+    found, missing = {}, []
+    for label, source in (("public map", public_map), ("CoreScope", corescope)):
+        try:
+            found.update(source())
+            print(label, "ok", flush=True)
+        except (Exception, SystemExit) as e:
+            missing.append(label)
+            print(f"::warning::{label} failed: {e}", flush=True)
+    if len(missing) == 2: raise SystemExit("Neither node source answered")
+    save("nodes.json", json.dumps({"time": time.time(), "nodes": found, "missing": missing}).encode())
 
 errors = []
 for job in (firmware, pictures, nodes):

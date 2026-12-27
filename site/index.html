@@ -163,6 +163,7 @@ async function setup(){
   if(!name||!$("lat").value||!$("lon").value||!pw) throw new Error("Fill in every field first.");
   const list=await (await fetch("nodes.json",{cache:"no-store"})).json();
   if(Date.now()/1000-list.time>86400) throw new Error("The ID list is over a day old. Tell the site admin.");
+  if(list.missing?.length) log("Warning: the duplicate check is incomplete. Not checked: "+list.missing.join(", "));
   await open();
   for(const c of SETTINGS) await cmd(c);
   const [tx,direct]=$("delay").value.split(",");
