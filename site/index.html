@@ -32,6 +32,16 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--code);border:1p
 #cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(9rem,1fr));gap:.5rem;max-height:22rem;overflow:auto;padding:4px}
 #cards button{margin:0;font-size:.85rem}#cards button[aria-pressed=true]{outline:3px solid var(--teal)}
 #cards img{display:block;width:100%;height:6rem;object-fit:contain;background:#fff;border-radius:6px;margin-bottom:.3rem}
+#dock{position:fixed;left:0;right:0;bottom:0;z-index:2000;background:var(--bg);border-top:2px solid var(--teal);padding:.4rem max(16px,env(safe-area-inset-right,0px)) calc(.4rem + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+#dock>div{max-width:46rem;margin:0 auto}
+#dockbar{display:flex;gap:.5rem;align-items:center;justify-content:space-between}
+#dockbar button,#err button{margin:0;padding:.2rem .8rem;width:auto;font-size:.85rem}
+#log{min-height:0;height:8.5rem;overflow:auto;margin:.4rem 0 0;padding:.5rem .75rem}
+#dock.small #log{display:none}
+#err{max-width:min(34rem,calc(100vw - 32px));width:100%;box-sizing:border-box;background:var(--bg);color:var(--text);border:2px solid #f87171;border-radius:12px;padding:1rem 1.25rem}
+#err::backdrop{background:rgba(0,0,0,.7)}
+#errtext{max-height:40vh;overflow:auto;min-height:0;margin:0 0 .75rem}
+#err label{display:flex;gap:.5rem;align-items:center;margin:0 0 .75rem}#err input{width:auto;margin:0}
 </style><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 </head><body>
@@ -68,7 +78,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--code);border:1p
 <p><strong>First, update the bootloader (recommended for this nRF52 board).</strong> OTAFIX <span id="bootver"></span> for <span id="bootname"></span>.</p>
 <ol>
 <li>Back up anything you want to keep: identity key, settings, contacts and channels. You may have to reinstall the firmware and set up again.</li>
-<li>Press reset twice quickly. A USB drive appears. Open <code>INFO_UF2.TXT</code> on it to check the board and current version.</li>
+<li>Press reset twice quickly (on a T1000-E, hold its button and reconnect the cable twice quickly). A USB drive appears. Open <code>INFO_UF2.TXT</code> on it to check the board and current version.</li>
 <li>Download the file below, drag it onto that drive and wait for the board to restart. Don’t unplug it while it copies.</li>
 <li>Then flash the firmware.</li>
 </ol>
@@ -127,7 +137,6 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--code);border:1p
 </div>
 </div>
 
-<pre id="log" aria-live="polite"></pre>
 
 <div class="box purple">
 <h2>Credits</h2>
@@ -144,6 +153,16 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--code);border:1p
 <p><a href="licenses.txt">Licence texts</a></p>
 </div>
 </main>
+<div id="dock" hidden><div>
+<div id="dockbar"><strong>Messages</strong><button type="button" id="dockhide" aria-expanded="true">Hide</button></div>
+<pre id="log" aria-live="polite" tabindex="0"></pre>
+</div></div>
+<dialog id="err" aria-labelledby="errtitle">
+<h2 id="errtitle">That didn’t work</h2>
+<pre id="errtext"></pre>
+<label><input type="checkbox" id="errread"> I’ve read this</label>
+<button type="button" id="errclose" disabled>Close</button> <button type="button" id="errcopy">Copy message</button>
+</dialog>
 
 <script type="module">
 // MBS Mesh settings (match mbsmesh.com/#repeater-settings)
@@ -151,7 +170,10 @@ const SETTINGS=["set radio 910.525,62.5,7,5","set path.hash.mode 1","set advert.
 "set flood.advert.interval 24","set agc.reset.interval 500","set flood.max.unscoped 5","set guest.password ","set rxdelay 3",
 "region put midwest","region put mi midwest","region put mi-central mi","region put mbs mi-central",
 "region allowf *","region home mbs","region save"];
-const $=id=>document.getElementById(id), log=t=>$("log").textContent+=t+"\n";
+const $=id=>document.getElementById(id), log=t=>{
+  const l=$("log"); l.textContent+=t+"\n"; $("dock").hidden=false; l.scrollTop=l.scrollHeight;
+  document.body.style.paddingBottom=$("dock").offsetHeight+"px";
+};
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 let manifest, port, reader, buf="", expected, talkingToCompanion=false;
 
@@ -212,6 +234,22 @@ function showBoot(b){
   if(x){$("bootver").textContent=x.version.replace(/^v[\d.]+-OTAFIX/,"");$("bootname").textContent=x.label}
 }
 function download(path,name){const a=document.createElement("a");a.href=path;a.download=name||"";a.click()}
+$("dockhide").onclick=()=>{
+  const small=$("dock").classList.toggle("small");
+  $("dockhide").textContent=small?"Show":"Hide"; $("dockhide").setAttribute("aria-expanded",!small);
+  document.body.style.paddingBottom=$("dock").offsetHeight+"px";
+};
+// Errors stop you until you confirm you've read them.
+function showError(text){
+  log(text); $("errtext").textContent=text; $("errread").checked=false; $("errclose").disabled=true;
+  $("errcopy").textContent="Copy message"; if(!$("err").open) $("err").showModal();
+}
+$("errread").onchange=()=>$("errclose").disabled=!$("errread").checked;
+$("errclose").onclick=()=>$("err").close();
+$("errcopy").onclick=()=>navigator.clipboard.writeText($("errtext").textContent).then(()=>$("errcopy").textContent="Copied",()=>$("errcopy").textContent="Select the text to copy it");
+// Escape must not skip the tick box.
+$("err").addEventListener("cancel",e=>e.preventDefault());
+$("err").addEventListener("keydown",e=>{if(e.key==="Escape")e.preventDefault()});
 $("boot").onclick=()=>{
   if(!agreed()) return;
   const x=bootFor($("board").value); if(!x) return;
@@ -307,7 +345,7 @@ async function flash(){
   const path=files()[$("board").value];
   if(path.endsWith(".uf2")){
     download(path);
-    log("Downloaded. Double-tap the board's reset button, drag the file onto the USB drive that appears, wait for it to restart, then click “My board is already flashed”.");
+    log("Downloaded. "+(/t1000/i.test($("board").value)?"Hold the T1000-E's button and reconnect the cable twice quickly":"Double-tap the board's reset button")+", then drag the file onto the USB drive that appears, wait for it to restart, then click “My board is already flashed”.");
     return;
   }
   const res=await fetch(path); if(!res.ok) throw new Error("Firmware download failed.");
@@ -487,7 +525,7 @@ for(const [id,fn] of Object.entries({flash,setup,verify,check,apply})) $(id).onc
   if(!agreed()) return;
   if(!navigator.serial) return log("This browser has no USB serial support. Use Chrome or Edge.");
   $(id).disabled=true;
-  try{await fn()}catch(e){log(e.message)}finally{if(port)await close();$(id).disabled=false}
+  try{await fn()}catch(e){showError(e.message)}finally{if(port)await close();$(id).disabled=false}
 };
 // Location: map click, device location, or typed values
 let marker, map;
