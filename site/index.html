@@ -6,6 +6,7 @@
 body{font:16px/1.5 system-ui,sans-serif;max-width:34rem;margin:2rem auto;padding:0 1rem}
 label{display:block;margin:.6rem 0}input:not([type=checkbox]),select{display:block;width:100%;box-sizing:border-box;font:inherit;padding:.4rem}
 button{font:inherit;padding:.6rem 1rem;margin:.3rem 0}
+.notice{border:2px solid;border-radius:.4rem;padding:.2rem .8rem}
 pre{white-space:pre-wrap;border:1px solid;padding:.7rem;min-height:6rem}
 #cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(9rem,1fr));gap:.5rem;max-height:22rem;overflow:auto}
 #cards button{margin:0;font-size:.85rem}#cards button[aria-pressed=true]{outline:3px solid}
@@ -15,6 +16,15 @@ pre{white-space:pre-wrap;border:1px solid;padding:.7rem;min-height:6rem}
 </head><body>
 <h1>MBSmesh flasher</h1>
 <p>Adapted from Keymind Cascade</p>
+<h2>About this project</h2>
+<p>MBSmesh is the MeshCore network around Midland, Bay City and Saginaw, Michigan (<a href="https://mbsmesh.com">mbsmesh.com</a>). A mesh works better when its repeaters share the same radio and routing settings, and each one has an ID that no nearby repeater uses.</p>
+<p>This flasher exists to make that easy. It installs Keymind Cascade firmware, applies the MBS settings, checks the new repeater’s ID against the repeaters it knows about, and adds “mbsmesh.com” to the name so neighbours can find the group.</p>
+
+<div class="notice">
+<p><strong>Experimental. Use at your own risk.</strong> Neither MBSmesh nor its admins are responsible for any adverse outcomes, including damaged devices, lost data or network problems.</p>
+<label><input type="checkbox" id="agree"> I understand and accept this</label>
+</div>
+
 <p>Use Chrome or Edge on a computer with a USB data cable.</p>
 
 <h2>1. Flash Keymind Cascade <small id="ver"></small></h2>
@@ -48,6 +58,18 @@ pre{white-space:pre-wrap;border:1px solid;padding:.7rem;min-height:6rem}
 <button id="verify" disabled>Verify after reboot</button>
 </section>
 <pre id="log" aria-live="polite"></pre>
+
+<h2>Credits</h2>
+<p>This project stands on other people’s work. MBSmesh did not write the firmware.</p>
+<ul>
+<li><a href="https://github.com/meshcore-dev/MeshCore">MeshCore</a> firmware, © 2025 Scott Powell / rippleradios.com and contributors (MIT)</li>
+<li>Keymind Cascade builds published by <a href="https://github.com/mikecarper/MeshCore/releases">mikecarper</a>, downloaded unmodified</li>
+<li>Board names and pictures from the <a href="https://github.com/meshcore-dev/flasher.meshcore.io">MeshCore web flasher</a>, © 2025 Rastislav Vysoky (MIT)</li>
+<li><a href="https://github.com/espressif/esptool-js">esptool-js</a> by Espressif (Apache-2.0), <a href="https://github.com/paulmillr/noble-ed25519">noble-ed25519</a> by Paul Miller (MIT), <a href="https://leafletjs.com">Leaflet</a> (BSD-2-Clause)</li>
+<li>Maps and address search: <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></li>
+<li>Repeater lists: <a href="https://map.meshcore.io">MeshCore map</a>, <a href="https://cs.tarratt.net">CoreScope at cs.tarratt.net</a> and <a href="https://meshmapper.net">MeshMapper</a>, when available</li>
+</ul>
+<p><a href="licenses.txt">Licence texts</a></p>
 
 <script type="module">
 // MBS Mesh settings (match mbsmesh.com/#repeater-settings)
@@ -122,7 +144,8 @@ async function newKey(nodes){
 }
 
 function reveal(){$("step2").hidden=false;$("done").hidden=true;if(map){map.invalidateSize();show(13)}}
-$("done").onclick=reveal;
+const agreed=()=>$("agree").checked||(log("Tick the box accepting the risk notice near the top first."),false);
+$("done").onclick=()=>{if(agreed())reveal()};
 
 $("search").oninput=()=>{
   const q=$("search").value.toLowerCase().replace(/[^a-z0-9]/g,"");
@@ -186,6 +209,7 @@ async function verify(){
 }
 
 for(const [id,fn] of Object.entries({flash,setup,verify})) $(id).onclick=async()=>{
+  if(!agreed()) return;
   if(!navigator.serial) return log("This browser has no USB serial support. Use Chrome or Edge.");
   $(id).disabled=true;
   try{await fn()}catch(e){log(e.message)}finally{if(port)await close();$(id).disabled=false}

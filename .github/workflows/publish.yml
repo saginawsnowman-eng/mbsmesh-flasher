@@ -1,18 +1,31 @@
 name: Publish flasher
 on:
   push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
   schedule:
     - cron: "17 */6 * * *"
 permissions:
   contents: read
-concurrency: publish
 jobs:
-  publish:
+  check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Check the code and settings
+        run: python3 tests/check.py code
+  publish:
+    needs: check
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    concurrency: publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Get firmware and node list
@@ -20,6 +33,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           MESHMAPPER_API_KEY: ${{ secrets.MESHMAPPER_API_KEY }}
+      - name: Check the downloads
+        run: python3 tests/check.py data
       - name: Send to Cloudflare
         run: npx --yes wrangler@4 deploy
         env:
