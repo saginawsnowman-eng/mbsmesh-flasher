@@ -332,7 +332,9 @@ async function setupCompanion(){
   await cmd("set name "+name);
   if(lat&&lon){await cmd("set lat "+(+lat)); await cmd("set lon "+(+lon))}
   await cmd("set pin "+pin,true);
-  // Some boards come up with Bluetooth saved as off, and then never show on the phone.
+  // Some boards come up with Bluetooth off, and then never show on the phone.
+  // Its 2.4 GHz radio has to be on first; boards without that switch just refuse it.
+  await cmd("set 2.4ghz on").catch(()=>{});
   await cmd("set bluetooth on").catch(()=>log("Couldn't turn Bluetooth on. If your phone can't find the board, use Check or change settings."));
   await write("reboot"); await wait(500); await close();
   log("Done. Your companion is restarting. Now pair it in the phone app and add #mbsmesh.");
@@ -431,8 +433,8 @@ async function check(){
   for(const s of c?SETTINGS.filter(x=>x.startsWith("set radio ")):SETTINGS.filter(x=>x.startsWith("set "))) await compare(s);
   if(c){
     const bt=await askText("get bluetooth");
-    if(bt&&/^\s*>?\s*off\b/i.test(bt)){bad++; row("Bluetooth is off, so your phone can't find this board",["set bluetooth on"])}
-    else if(bt&&/^\s*>?\s*on\b/i.test(bt)) good++;
+    if(bt&&/^\s*>?\s*(bluetooth\s+)?off\b/i.test(bt)){bad++; row("Bluetooth is off, so your phone can't find this board",["set 2.4ghz on","set bluetooth on"])}
+    else if(bt&&/^\s*>?\s*(bluetooth\s+)?on\b/i.test(bt)) good++;
     else{unread++; row("? Bluetooth: couldn't read it")}
   }
   if(!c){
@@ -474,7 +476,7 @@ async function apply(){
   }
   if(!cmds.length&&!secret.length) throw new Error("Nothing to change. Tick a difference or fill in a box.");
   talkingToCompanion=c; await open();
-  for(const x of cmds) await cmd(x);
+  for(const x of cmds) await cmd(x).catch(e=>{if(x!=="set 2.4ghz on")throw e});
   for(const x of secret) await cmd(x,true);
   await write("reboot"); await wait(500); await close();
   $("results").hidden=true; $("tpw").value=$("tpin").value="";
