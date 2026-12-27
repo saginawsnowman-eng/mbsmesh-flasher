@@ -3,11 +3,14 @@
 import hashlib, json, math, os, re, time, urllib.request
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 CENTER, RADIUS_KM = (43.55, -84.05), 160   # Tri-Cities
+MESHMAPPER = "https://mbs.meshmapper.net/"
 
 def get(url):
     headers = {"User-Agent": "mbsmesh"}
     if url.startswith("https://api.github.com/") and os.environ.get("GITHUB_TOKEN"):
         headers["Authorization"] = "Bearer " + os.environ["GITHUB_TOKEN"]
+    if url.startswith(MESHMAPPER):
+        headers["X-API-Key"] = os.environ["MESHMAPPER_API_KEY"]
     for attempt in range(4):
         try:
             return urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=300).read()
@@ -112,16 +115,27 @@ def public_map():
     if not usable: raise SystemExit("Map format changed; keeping the old list")
     return found
 
+def meshmapper():
+    """Repeaters in MeshMapper's MBS zone. Needs a key from the zone admin."""
+    found = {}
+    for n in json.loads(get(MESHMAPPER + "get_repeaters.php")):
+        key = str(n.get("hex_id", "")).lower()
+        if re.fullmatch(r"[0-9a-f]{4,64}", key): found[key] = n.get("name") or "?"
+    if not found: raise SystemExit("MeshMapper returned no repeaters")
+    return found
+
 def nodes():
     found, missing = {}, []
-    for label, source in (("public map", public_map), ("CoreScope", corescope)):
+    sources = [("public map", public_map), ("CoreScope", corescope)]
+    if os.environ.get("MESHMAPPER_API_KEY"): sources.append(("MeshMapper", meshmapper))
+    for label, source in sources:
         try:
             found.update(source())
             print(label, "ok", flush=True)
         except (Exception, SystemExit) as e:
             missing.append(label)
             print(f"::warning::{label} failed: {e}", flush=True)
-    if len(missing) == 2: raise SystemExit("Neither node source answered")
+    if len(missing) == len(sources): raise SystemExit("No node source answered")
     save("nodes.json", json.dumps({"time": time.time(), "nodes": found, "missing": missing}).encode())
 
 errors = []

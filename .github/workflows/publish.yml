@@ -19,6 +19,7 @@ jobs:
         run: python3 site/update.py
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MESHMAPPER_API_KEY: ${{ secrets.MESHMAPPER_API_KEY }}
       - name: Send to Cloudflare
         run: npx --yes wrangler@4 deploy
         env:
