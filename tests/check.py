@@ -28,7 +28,8 @@ def code():
     need('id="agree"' in page and "Use at your own risk" in page, "risk notice is missing")
     need("if(!agreed()) return;" in page, "risk box no longer guards the buttons")
     need("Credits" in page, "credits are missing")
-    need(read("site/licenses.txt").count("Permission is hereby granted") == 2, "licence texts are incomplete")
+    need(read("site/licenses.txt").count("Permission is hereby granted") >= 3, "licence texts are incomplete")
+    need(page.count("set radio 910.525,62.5,7,5") == 2, "companion and repeater radio settings differ")
 
 def data():
     manifest = json.loads(read("site/manifest.json"))
@@ -37,10 +38,20 @@ def data():
     for path in boards.values():
         full = os.path.join("site", path)
         need(os.path.isfile(full) and os.path.getsize(full) > 10_000, "missing or tiny firmware file " + path)
+    companions = manifest["companions"]
+    need(len(companions) >= 20, f"only {len(companions)} companion builds")
+    boot = manifest["boot"]
+    need(len(boot) >= 10, f"only {len(boot)} boards have a bootloader")
+    for path in list(companions.values()) + [b["file"] for b in boot.values()]:
+        full = os.path.join("site", path)
+        need(os.path.isfile(full) and os.path.getsize(full) > 10_000, "missing or tiny file " + path)
+        need(os.path.getsize(full) < 25 * 1024 * 1024, "too big for Cloudflare: " + path)
+    print(f"{len(boards)} repeater builds, {len(companions)} companion builds, {len(boot)} bootloader matches")
+    if os.environ.get("SKIP_NODES"): return
     nodes = json.loads(read("site/nodes.json"))
     need(len(nodes["nodes"]) >= 10, f"only {len(nodes['nodes'])} repeaters in the ID list")
     need(time.time() - nodes["time"] < 3600, "ID list was not refreshed")
-    print(f"{len(boards)} boards, {len(nodes['nodes'])} repeaters")
+    print(f"{len(nodes['nodes'])} repeaters in the ID list")
 
 {"code": code, "data": data}[sys.argv[1]]()
 print(sys.argv[1], "checks passed")

@@ -45,7 +45,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--code);border:1p
 <div class="box">
 <h2>About this project</h2>
 <p>MBSmesh is the MeshCore network around Midland, Bay City and Saginaw, Michigan (<a href="https://mbsmesh.com">mbsmesh.com</a>). A mesh works better when its repeaters share the same radio and routing settings, and each one has an ID that no nearby repeater uses.</p>
-<p>This flasher is designed to be a one-stop shop for getting a repeater up and set up to the MBS voluntary standard. It installs Keymind Cascade firmware, applies the MBS settings, checks the new repeater’s ID against the repeaters it knows about, and adds “mbsmesh.com” to the name so neighbours can find the group.</p>
+<p>This flasher is designed to be a one-stop shop for getting a repeater up and set up to the MBS voluntary standard. It installs Keymind Cascade firmware and applies the MBS settings. For repeaters it also checks the new ID against the repeaters it knows about, and adds “mbsmesh.com” to the name so neighbours can find the group. It can set up companion radios too.</p>
 </div>
 
 <div class="notice">
@@ -55,11 +55,24 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--code);border:1p
 
 <div class="box purple">
 <p>Use Chrome or Edge on a computer with a USB data cable.</p>
+<label>What are you setting up?<select id="role">
+<option value="repeater">Repeater: a fixed relay for the mesh</option>
+<option value="companion">Companion: your own radio, used with a phone</option></select></label>
 <h2>1. Flash Keymind Cascade <small id="ver"></small></h2>
 <label>Find your board<input id="search" type="search" placeholder="For example: T096, RAK, Heltec v3"></label>
 <div id="cards"></div>
 <p>Selected: <strong id="picked">none</strong></p>
 <select id="board" hidden><option value=""></option></select>
+<div id="bootbox" hidden>
+<p><strong>First, update the bootloader (recommended for this nRF52 board).</strong> OTAFIX <span id="bootver"></span> for <span id="bootname"></span>.</p>
+<ol>
+<li>Back up anything you want to keep: identity key, settings, contacts and channels. You may have to reinstall the firmware and set up again.</li>
+<li>Press reset twice quickly. A USB drive appears. Open <code>INFO_UF2.TXT</code> on it to check the board and current version.</li>
+<li>Download the file below, drag it onto that drive and wait for the board to restart. Don’t unplug it while it copies.</li>
+<li>Then flash the firmware.</li>
+</ol>
+<button type="button" id="boot">Download bootloader update</button>
+</div>
 <label><input type="checkbox" id="erase"> Erase everything first (ESP32 first install)</label>
 <button id="flash">Flash firmware</button>
 
@@ -67,8 +80,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--code);border:1p
 </div>
 <section id="step2" class="box" hidden>
 <h2>2. Configure</h2>
-<label>Repeater name (up to 11 characters, “ mbsmesh.com” is added)<input id="name" maxlength="11"></label>
-<p>Will show as: <strong id="preview">mbsmesh.com</strong></p>
+<label><span id="namelabel">Repeater name (up to 11 characters, “ mbsmesh.com” is added)</span><input id="name" maxlength="11"></label>
+<p class="rep">Will show as: <strong id="preview">mbsmesh.com</strong></p>
+<p class="comp" hidden>Location is optional for a companion. Leave it empty if you move around.</p>
 <button type="button" id="here">Use my current location</button>
 <label>Or search for an address or place<input id="q" placeholder="Street, town"></label>
 <button type="button" id="find">Search</button>
@@ -76,15 +90,20 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--code);border:1p
 <div id="map" style="height:20rem"></div>
 <label>Latitude<input id="lat" type="number" step="any"></label>
 <label>Longitude<input id="lon" type="number" step="any"></label>
-<label>Admin password<input id="pw" type="password" maxlength="15"></label>
-<label>Site type<select id="delay">
+<label class="comp" hidden>Bluetooth PIN (six digits, your own choice)<input id="pin" inputmode="numeric" maxlength="6" autocomplete="off"></label>
+<label class="rep">Admin password<input id="pw" type="password" maxlength="15"></label>
+<label class="rep">Site type<select id="delay">
 <option value="0.8,0.4">Suburban rooftop, 5–10 neighbors</option>
 <option value="2,2">Water or commercial tower, 20+ neighbors</option>
 <option value="1.5,1">Grain elevator, silo, tall barn, 10–20</option>
 <option value="0.3,0.1">Low or local, 1–3 neighbors</option>
 <option value="3,2.5">Mobile</option></select></label>
 <button id="setup">Set up repeater</button>
-<button id="verify" disabled>Verify after reboot</button>
+<button id="verify" class="rep" disabled>Verify after reboot</button>
+<div class="comp" hidden>
+<p>Then, in the MeshCore phone app:</p>
+<ol><li>Pair over Bluetooth with your new PIN.</li><li>Add the public channel <code>#mbsmesh</code>.</li><li>Leave region scope blank.</li><li>Send an advert and say hi.</li></ol>
+</div>
 </section>
 <pre id="log" aria-live="polite"></pre>
 
@@ -94,6 +113,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--code);border:1p
 <ul>
 <li><a href="https://github.com/meshcore-dev/MeshCore">MeshCore</a> firmware, © 2025 Scott Powell / rippleradios.com and contributors (MIT)</li>
 <li>Keymind Cascade builds published by <a href="https://github.com/mikecarper/MeshCore/releases">mikecarper</a>, downloaded unmodified</li>
+<li><a href="https://github.com/mikecarper/Adafruit_nRF52_Bootloader_OTAFIX">OTAFIX nRF52 bootloader</a> (MIT), published by mikecarper, building on <a href="https://github.com/oltaco/Adafruit_nRF52_Bootloader_OTAFIX">oltaco’s OTAFIX</a> and the Adafruit nRF52 bootloader</li>
 <li>Board names and pictures from the <a href="https://github.com/meshcore-dev/flasher.meshcore.io">MeshCore web flasher</a>, © 2025 Rastislav Vysoky (MIT)</li>
 <li><a href="https://github.com/espressif/esptool-js">esptool-js</a> by Espressif (Apache-2.0), <a href="https://github.com/paulmillr/noble-ed25519">noble-ed25519</a> by Paul Miller (MIT), <a href="https://leafletjs.com">Leaflet</a> (BSD-2-Clause)</li>
 <li>Maps and address search: <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></li>
@@ -115,19 +135,52 @@ let manifest, port, reader, buf="", expected;
 
 fetch("manifest.json",{cache:"no-store"}).then(r=>r.json()).then(m=>{
   manifest=m; $("ver").textContent=m.version;
-  for(const b of Object.keys(m.boards).sort()){
+  showBoards();
+}).catch(()=>log("Couldn't load the firmware list."));
+
+const companion=()=>$("role").value==="companion";
+const files=()=>(companion()?manifest.companions:manifest.boards)||{};
+const pretty=b=>b.replace(/_companion_radio(_full)?/,"").replaceAll("_"," ").trim();
+
+function showBoards(){
+  $("cards").textContent=""; $("board").length=1; $("board").value=""; $("picked").textContent="none"; $("bootbox").hidden=true;
+  if(!manifest) return;
+  const m=manifest;
+  for(const b of Object.keys(files()).sort()){
     $("board").add(new Option(b,b));
-    const info=m.info?.[b]||{}, label=info.name||b.replaceAll("_"," ");
+    const info=m.info?.[b]||{}, label=info.name||pretty(b);
     const card=document.createElement("button"); card.type="button"; card.setAttribute("aria-pressed","false");
     card.dataset.find=(label+" "+b).toLowerCase().replace(/[^a-z0-9]/g,"");
     if(info.img){const i=document.createElement("img");i.src=info.img;i.alt="";i.loading="lazy";card.append(i)}
     card.append(label);
-    if(info.name){const v=document.createElement("small");v.style.display="block";v.textContent=b.replaceAll("_"," ");card.append(v)}
-    card.onclick=()=>{$("board").value=b;$("picked").textContent=b.replaceAll("_"," ");
+    if(info.name){const v=document.createElement("small");v.style.display="block";v.textContent=pretty(b);card.append(v)}
+    card.onclick=()=>{$("board").value=b;$("picked").textContent=pretty(b);showBoot(b);
       for(const c of $("cards").children)c.setAttribute("aria-pressed",c===card)};
     $("cards").append(card);
   }
-}).catch(()=>log("Couldn't load the firmware list."));
+  $("search").oninput();
+}
+
+const bootFor=b=>manifest?.boot?.[manifest.hardware?.[b]];
+function showBoot(b){
+  const x=bootFor(b); $("bootbox").hidden=!x;
+  if(x){$("bootver").textContent=x.version.replace(/^v[\d.]+-OTAFIX/,"");$("bootname").textContent=x.label}
+}
+function download(path,name){const a=document.createElement("a");a.href=path;a.download=name||"";a.click()}
+$("boot").onclick=()=>{
+  if(!agreed()) return;
+  const x=bootFor($("board").value); if(!x) return;
+  download(x.file,x.name); log("Downloaded "+x.name+". Drag it onto the board's USB drive.");
+};
+$("role").onchange=()=>{
+  const c=companion();
+  for(const e of document.querySelectorAll(".rep"))e.hidden=c;
+  for(const e of document.querySelectorAll(".comp"))e.hidden=!c;
+  $("name").maxLength=c?31:11; $("name").value=""; $("preview").textContent="mbsmesh.com";
+  $("namelabel").textContent=c?"Your name on the mesh, for example first name and town":"Repeater name (up to 11 characters, “ mbsmesh.com” is added)";
+  $("setup").textContent=c?"Set up companion":"Set up repeater";
+  expected=undefined; $("verify").disabled=true; showBoards();
+};
 
 async function open(retry){
   port=retry||await navigator.serial.requestPort();
@@ -141,8 +194,10 @@ async function open(retry){
   log("Waiting for the repeater to answer...");
   let heard="";
   for(let i=0;i<15;i++){
+    // A companion already talking to an app needs asking for its text terminal.
+    if(companion()&&i===3){await write("+++MESHCORE-TERM-START");await wait(1000)}
     buf=""; await write("ver"); await wait(1500); heard+=buf;
-    if(buf.includes("->")){log("Repeater firmware "+buf.split("->").pop().trim());return}
+    if(buf.includes("->")){log("Board firmware "+buf.split("->").pop().trim());return}
   }
   throw new Error("No answer from the board. Press reset once, wait 10 seconds and try again. Check you picked the right USB port."+(heard.trim()?"\nThe board sent: "+heard.slice(-300):"\nThe board sent nothing."));
 }
@@ -151,7 +206,8 @@ async function close(){try{await reader.cancel();reader.releaseLock();await port
 async function cmd(t,secret){
   await wait(100); buf=""; await write(t); await wait(900);
   const shown=secret?t.split(" ").slice(0,-1).join(" ")+" ****":t;
-  if(!buf.includes("->")||/->.*(err|unknown)/i.test(buf)) throw new Error("Command failed: "+shown+(secret?"":"\n"+buf));
+  const reply=buf.replaceAll(t,""); // ignore the echo of what was typed
+  if(!/->|^\s*OK/m.test(reply)||/ERROR|Error|unknown/.test(reply)) throw new Error("Command failed: "+shown+(secret?"":"\n"+buf));
   log("ok: "+shown); return buf;
 }
 async function publicKey(){
@@ -194,10 +250,10 @@ $("name").oninput=()=>{$("preview").textContent=(shortName()+" mbsmesh.com").tri
 
 async function flash(){
   if(!$("board").value) throw new Error("Pick your board first.");
-  const path=manifest.boards[$("board").value];
+  const path=files()[$("board").value];
   if(path.endsWith(".uf2")){
-    const a=document.createElement("a");a.href=path;a.download="";a.click();
-    log("Downloaded. Double-tap the board's reset button, drag the file onto the USB drive that appears, wait for it to restart, then click “My board is already flashed”.\nFor a first install, check the Keymind Cascade release guide for bootloader steps first.");
+    download(path);
+    log("Downloaded. Double-tap the board's reset button, drag the file onto the USB drive that appears, wait for it to restart, then click “My board is already flashed”.");
     return;
   }
   const res=await fetch(path); if(!res.ok) throw new Error("Firmware download failed.");
@@ -213,7 +269,21 @@ async function flash(){
   }finally{await transport.disconnect()}
 }
 
+async function setupCompanion(){
+  const name=$("name").value.trim(), pin=$("pin").value.trim(), lat=$("lat").value, lon=$("lon").value;
+  if(!name) throw new Error("Type your name first.");
+  if(!/^[1-9]\d{5}$/.test(pin)||pin==="123456") throw new Error("Pick a six-digit PIN that isn't 123456 and doesn't start with 0.");
+  await open();
+  await cmd("set radio 910.525,62.5,7,5");
+  await cmd("set name "+name);
+  if(lat&&lon){await cmd("set lat "+(+lat)); await cmd("set lon "+(+lon))}
+  await cmd("set pin "+pin,true);
+  await write("reboot"); await wait(500); await close();
+  log("Done. Your companion is restarting. Now pair it in the phone app and add #mbsmesh.");
+}
+
 async function setup(){
+  if(companion()) return setupCompanion();
   const name=shortName(), lat=+$("lat").value, lon=+$("lon").value, pw=$("pw").value;
   if(!name||!$("lat").value||!$("lon").value||!pw) throw new Error("Fill in every field first.");
   const list=await (await fetch("nodes.json",{cache:"no-store"})).json();
@@ -257,7 +327,7 @@ function show(zoom){
   marker?marker.setLatLng(p):marker=L.circleMarker(p,{radius:9}).addTo(map);
   if(zoom) map.setView(p,zoom);
 }
-if(location.protocol==="file:") log("Don't open this file directly. Run: python3 start.py");
+$("role").value="repeater";
 if(window.L){
   map=L.map("map").setView([43.55,-84.05],9);
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,referrerPolicy:"strict-origin-when-cross-origin",attribution:"© OpenStreetMap contributors"}).addTo(map);

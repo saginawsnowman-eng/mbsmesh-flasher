@@ -23,38 +23,73 @@ def save(path, data):
         f.write(data)
     os.replace(path + ".tmp", path)
 
+def fetch(folder, name, ext, url, digest):
+    """Download one file under a short name (encrypted home folders reject long ones)."""
+    path = folder + "/" + name[:60] + "-" + hashlib.sha1(name.encode()).hexdigest()[:10] + ext
+    if not os.path.exists(path):
+        data = get(url)
+        if digest and digest.split(":")[-1] != hashlib.sha256(data).hexdigest():
+            raise SystemExit("Checksum mismatch: " + name)
+        save(path, data)
+    return path
+
+def hardware(name):
+    """Board a build is for, e.g. RAK_4631_repeater-v1... -> RAK_4631."""
+    hw = re.split(r"_(?:repeater|companion)", name, flags=re.I)[0]
+    return re.sub(r"_(?:unified|femon|femoff|lora_ota)$", "", hw)
+
+def builds(assets, manifest):
+    boards = {}
+    for a in assets:
+        name = a["name"]
+        if not (name.endswith("-merged.bin") or name.endswith(".uf2")): continue
+        if "with-bootloader" in name.lower(): continue  # these also replace the bootloader
+        ext = "-merged.bin" if name.endswith("-merged.bin") else ".uf2"
+        # One card per build variant, so different builds never overwrite each other.
+        board = re.sub(r"-v\d+\.\d+.*$|-merged\.bin$|\.uf2$", "", name)
+        board = re.sub(r"_repeater|_unified|_lora_ota", "", board, flags=re.I)
+        if "reduced-ota" in name: board += " reduced sensors"
+        boards[board] = fetch("fw", name, ext, a["browser_download_url"], a.get("digest"))
+        manifest["originals"][board] = name
+        manifest["hardware"][board] = hardware(name)
+    return boards
+
 def firmware():
-    """Keymind Cascade repeater builds. One version is spread over several releases."""
+    """Keymind Cascade builds. One version is spread over several releases."""
     rels = json.loads(get("https://api.github.com/repos/mikecarper/MeshCore/releases?per_page=100"))
     main = next((r for r in rels if r["tag_name"].startswith("lora-ota-v") and "keymind-cascade" in r["tag_name"]
                  and not r["prerelease"]), None)
     if not main: raise SystemExit("No Keymind Cascade release found; keeping the old list")
     version = main["tag_name"][len("lora-ota-"):]
     wanted = {p + version for p in ("lora-ota-", "lora-ota-2-", "lora-ota-3-", "full-profiles-")}
-    assets = [a for r in rels if r["tag_name"] in wanted for a in r["assets"] if "_repeater" in a["name"].lower()]
-    rel = {"tag_name": version.split("-halo")[0]}
+    repeaters = [a for r in rels if r["tag_name"] in wanted for a in r["assets"] if "_repeater" in a["name"].lower()]
+    companions = [a for r in rels if r["tag_name"] == version for a in r["assets"] if "_companion_radio" in a["name"]]
     os.makedirs("fw", exist_ok=True)
-    boards, originals = {}, {}
-    for a in assets:
-        name = a["name"]
-        if not (name.endswith("-merged.bin") or name.endswith(".uf2")): continue
-        if "with-bootloader" in name.lower(): continue  # these also replace the bootloader
-        # Encrypted home folders reject long names, so save under a short one.
-        ext = "-merged.bin" if name.endswith("-merged.bin") else ".uf2"
-        path = "fw/" + name[:60] + "-" + hashlib.sha1(name.encode()).hexdigest()[:10] + ext
-        if not os.path.exists(path):
-            data = get(a["browser_download_url"])
-            digest = a.get("digest")
-            if digest and digest != "sha256:" + hashlib.sha256(data).hexdigest():
-                raise SystemExit("Checksum mismatch: " + name)
-            save(path, data)
-        # One card per build variant, so different builds never overwrite each other.
-        board = re.sub(r"-v\d+\.\d+.*$|-merged\.bin$|\.uf2$", "", name)
-        board = re.sub(r"_repeater|_unified|_lora_ota", "", board, flags=re.I)
-        if "reduced-ota" in name: board += " reduced sensors"
-        boards[board], originals[board] = path, name
-    if not boards: raise SystemExit("No firmware found; keeping the old manifest")
-    save("manifest.json", json.dumps({"version": rel["tag_name"], "boards": boards, "originals": originals}).encode())
+    manifest = {"version": version.split("-halo")[0], "originals": {}, "hardware": {}}
+    manifest["boards"] = builds(repeaters, manifest)
+    manifest["companions"] = builds(companions, manifest)
+    if not manifest["boards"]: raise SystemExit("No firmware found; keeping the old manifest")
+    save("manifest.json", json.dumps(manifest).encode())
+
+def bootloaders():
+    """OTAFIX bootloader updates for nRF52 boards, matched by the publisher's own board list."""
+    rels = json.loads(get("https://api.github.com/repos/mikecarper/Adafruit_nRF52_Bootloader_OTAFIX/releases?per_page=10"))
+    rel = next(r for r in rels if not r["prerelease"])
+    listing = next(a for a in rel["assets"] if a["name"] == "bootloader-manifest.json")
+    with open("manifest.json") as f: manifest = json.load(f)
+    os.makedirs("boot", exist_ok=True)
+    manifest["boot"] = {}
+    for p in json.loads(get(listing["browser_download_url"]))["profiles"]:
+        u = p["files"].get("uf2")
+        if not u or not (u["name"].startswith("update-") and u["name"].endswith(".uf2")): continue
+        path = fetch("boot", u["name"], ".uf2", u["url"], u["sha256"])
+        for hw in p.get("meshcoreHardware", []):
+            manifest["boot"][hw] = {"file": path, "name": u["name"], "label": p["label"], "version": rel["tag_name"]}
+    wanted = {h for h in manifest["hardware"].values()}
+    print("bootloader available for:", ", ".join(sorted(wanted & set(manifest["boot"]))))
+    uf2 = {manifest["hardware"][b] for k in ("boards", "companions") for b, p in manifest[k].items() if p.endswith(".uf2")}
+    print("UF2 boards without one:", ", ".join(sorted(uf2 - set(manifest["boot"]))))
+    save("manifest.json", json.dumps(manifest).encode())
 
 def corescope():
     """Repeaters and rooms your own analyzer has heard, with or without a location."""
@@ -93,6 +128,9 @@ def pictures():
                 if not os.path.exists(local): save(local, get(FLASHER + local))
                 entry["img"] = local
             info[board] = entry
+    by_hardware = {manifest["hardware"][b]: v for b, v in info.items()}
+    for board in manifest["companions"]:
+        if manifest["hardware"][board] in by_hardware: info[board] = by_hardware[manifest["hardware"][board]]
     manifest["info"] = info
     save("manifest.json", json.dumps(manifest).encode())
 
@@ -139,7 +177,9 @@ def nodes():
     save("nodes.json", json.dumps({"time": time.time(), "nodes": found, "missing": missing}).encode())
 
 errors = []
-for job in (firmware, pictures, nodes):
+jobs = [firmware, pictures, bootloaders]
+if not os.environ.get("SKIP_NODES"): jobs.append(nodes)
+for job in jobs:
     try: job()
     except (Exception, SystemExit) as e: errors.append(f"{job.__name__}: {e}")
 if errors: raise SystemExit("\n".join(errors))

@@ -1,0 +1,21 @@
+name: Trial build (publishes nothing)
+on:
+  push:
+    branches: [next]
+permissions:
+  contents: read
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    env:
+      SKIP_NODES: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: python3 tests/check.py code
+      - run: python3 site/update.py
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - run: python3 tests/check.py data
