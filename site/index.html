@@ -149,7 +149,7 @@ function offer(builds){
   const standard=builds.find(b=>b.includes("-reduced-ota"))||builds[0];
   $("build").textContent="";
   for(const b of [standard,...builds.filter(x=>x!==standard)])
-    $("build").add(new Option(b.includes("-reduced-ota")?"Standard, with LoRa updates (recommended)":"Extra sensor support",b));
+    $("build").add(new Option(b.includes("-reduced-ota")?"Standard (recommended)":"Extra sensor support",b));
   $("buildbox").hidden=builds.length<2; choose(standard);
 }
 $("build").onchange=()=>choose($("build").value);
