@@ -248,11 +248,20 @@ async function open(retry){
 }
 async function write(t){if(!port?.writable)throw new Error("USB connection lost. Unplug the board, plug it back in, wait 10 seconds and click the button again.");const w=port.writable.getWriter();await w.write(new TextEncoder().encode(t+"\r"));w.releaseLock()}
 async function close(){try{await reader.cancel();reader.releaseLock();await port.close()}catch{} port=null}
+// Send one command and wait for its answer. Saving a setting can take a few seconds.
+async function send(t){
+  await wait(100); buf=""; await write(t);
+  for(let i=0;i<100;i++){
+    await wait(100);
+    if(/^[ \t]*(->|>|OK)[^\n]*\n/m.test(buf.replaceAll(t,""))) break;
+  }
+  await wait(300);
+}
 async function cmd(t,secret){
-  await wait(100); buf=""; await write(t); await wait(900);
+  await send(t);
   const shown=secret?t.split(" ").slice(0,-1).join(" ")+" ****":t;
   const reply=buf.replaceAll(t,""); // ignore the echo of what was typed
-  if(!/->|^\s*OK/m.test(reply)||/ERROR|Error|unknown/.test(reply)) throw new Error("Command failed: "+shown+(secret?"":"\n"+buf));
+  if(!/->|^\s*OK/m.test(reply)||/ERROR|Error|unknown|\bErr\b/.test(reply)) throw new Error("Command failed: "+shown+(secret?"":"\n"+buf));
   log("ok: "+shown); return buf;
 }
 async function publicKey(){
@@ -370,13 +379,13 @@ $("trole").onchange=()=>{
 
 // Ask the board one question. Returns null if it can't answer.
 async function ask(t){
-  await wait(100); buf=""; await write(t); await wait(900);
+  await send(t);
   const reply=buf.replaceAll(t,"");
   const m=reply.match(/^[ \t]*(?:->[ \t]*)?>[ \t]?(.*?)[ \t\r]*$/m);
   return m&&!/ERROR|Error|unknown/.test(m[0])?m[1]:null;
 }
 async function askText(t){
-  await wait(100); buf=""; await write(t); await wait(900);
+  await send(t);
   const reply=buf.replaceAll(t,"");
   return /ERROR|Error|unknown|Err -/.test(reply)?null:reply.replace(/^[ \t]*->[ \t]?/m,"");
 }
