@@ -11,11 +11,15 @@ def get(url):
         headers["Authorization"] = "Bearer " + os.environ["GITHUB_TOKEN"]
     if url.startswith(MESHMAPPER):
         headers["X-API-Key"] = os.environ["MESHMAPPER_API_KEY"]
-    for attempt in range(7):
+    # GitHub hiccups are worth waiting out. The node servers are slow, so don't keep hammering them.
+    attempts = 7 if "github" in url else 2
+    wait = 60 if url.startswith("https://cs.tarratt.net/") else 300
+    for attempt in range(attempts):
         try:
-            return urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=300).read()
-        except OSError:
-            if attempt == 6: raise
+            return urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=wait).read()
+        except OSError as e:
+            print(f"retry {attempt + 1}/{attempts} {url.split('?')[0]}: {e}", flush=True)
+            if attempt == attempts - 1: raise
             time.sleep(15 * (attempt + 1))
 
 def save(path, data):
@@ -180,6 +184,7 @@ errors = []
 jobs = [firmware, pictures, bootloaders]
 if not os.environ.get("SKIP_NODES"): jobs.append(nodes)
 for job in jobs:
+    print("==", job.__name__, flush=True)
     try: job()
     except (Exception, SystemExit) as e: errors.append(f"{job.__name__}: {e}")
 if errors: raise SystemExit("\n".join(errors))
