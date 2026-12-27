@@ -11,11 +11,11 @@ def get(url):
         headers["Authorization"] = "Bearer " + os.environ["GITHUB_TOKEN"]
     if url.startswith(MESHMAPPER):
         headers["X-API-Key"] = os.environ["MESHMAPPER_API_KEY"]
-    for attempt in range(4):
+    for attempt in range(7):
         try:
             return urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=300).read()
         except OSError:
-            if attempt == 3: raise
+            if attempt == 6: raise
             time.sleep(15 * (attempt + 1))
 
 def save(path, data):
