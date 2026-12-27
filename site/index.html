@@ -332,6 +332,8 @@ async function setupCompanion(){
   await cmd("set name "+name);
   if(lat&&lon){await cmd("set lat "+(+lat)); await cmd("set lon "+(+lon))}
   await cmd("set pin "+pin,true);
+  // Some boards come up with Bluetooth saved as off, and then never show on the phone.
+  await cmd("set bluetooth on").catch(()=>log("Couldn't turn Bluetooth on. If your phone can't find the board, use Check or change settings."));
   await write("reboot"); await wait(500); await close();
   log("Done. Your companion is restarting. Now pair it in the phone app and add #mbsmesh.");
 }
@@ -427,6 +429,12 @@ async function check(){
   };
   const name=await ask("get name"), lat=await ask("get lat"), lon=await ask("get lon");
   for(const s of c?SETTINGS.filter(x=>x.startsWith("set radio ")):SETTINGS.filter(x=>x.startsWith("set "))) await compare(s);
+  if(c){
+    const bt=await askText("get bluetooth");
+    if(bt&&/^\s*>?\s*off\b/i.test(bt)){bad++; row("Bluetooth is off, so your phone can't find this board",["set bluetooth on"])}
+    else if(bt&&/^\s*>?\s*on\b/i.test(bt)) good++;
+    else{unread++; row("? Bluetooth: couldn't read it")}
+  }
   if(!c){
     const wrong=await regionsWrong();
     if(wrong===null){unread++; row("? Regions: couldn't read them")}
