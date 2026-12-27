@@ -191,7 +191,7 @@ async function open(retry){
   await wait(2000);
   if(!port.writable&&!retry){const p=port; await close(); await wait(3000); return open(p)}
   await write("");
-  log("Waiting for the repeater to answer...");
+  log("Waiting for the board to answer...");
   let heard="";
   for(let i=0;i<15;i++){
     // A companion already talking to an app needs asking for its text terminal.
