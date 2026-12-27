@@ -28,6 +28,8 @@ def code():
     need('id="agree"' in page and "Use at your own risk" in page, "risk notice is missing")
     need("if(!agreed()) return;" in page, "risk box no longer guards the buttons")
     need("Credits" in page, "credits are missing")
+    tools = page[page.index("async function check()"):page.index("for(const [id,fn]")]
+    need("prv.key" not in tools, "the settings checker must never change the identity key")
     need(read("site/licenses.txt").count("Permission is hereby granted") >= 3, "licence texts are incomplete")
     need(page.count("set radio 910.525,62.5,7,5") == 2, "companion and repeater radio settings differ")
 
