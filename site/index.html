@@ -80,7 +80,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--code);border:1p
 <p><strong>First, update the bootloader (recommended for this nRF52 board).</strong> OTAFIX <span id="bootver"></span> for <span id="bootname"></span>.</p>
 <ol>
 <li>Back up anything you want to keep: identity key, settings, contacts and channels. You may have to reinstall the firmware and set up again.</li>
-<li>Press reset twice quickly (on a T1000-E, hold its button and reconnect the cable twice quickly). A USB drive appears. Open <code>INFO_UF2.TXT</code> on it to check the board and current version.</li>
+<li><span class="howreset"></span> A USB drive appears. Open <code>INFO_UF2.TXT</code> on it to check the board and current version.</li>
 <li id="sense" hidden><strong>XIAO nRF52840: check the Board-ID line first.</strong> If it says <strong>Sense</strong>, the button below has the wrong file for your board. Use <a href="https://github.com/oltaco/Adafruit_nRF52_Bootloader_OTAFIX/releases/download/0.9.2-OTAFIX2.1-BP1.2/update-xiao_nrf52840_ble_sense_bootloader-0.9.2-OTAFIX2.1-BP1.2_nosd.uf2">oltaco’s Sense file</a> instead.</li>
 <li>Download the file below, drag it onto that drive and wait for the board to restart. Don’t unplug it while it copies.</li>
 <li>Then flash the firmware.</li>
@@ -92,13 +92,13 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--code);border:1p
 <p><strong>Flash over USB (easiest).</strong> Plug the board in, then click the two buttons in order. Each time, pick the board in the list Chrome shows.</p>
 <button type="button" id="dfumode">1. Put board in update mode</button>
 <button type="button" id="dfuflash">2. Flash firmware</button>
-<p>If button 1 does nothing, press reset twice quickly and go straight to button 2.</p>
+<p><strong>Got an error, or button 1 did nothing?</strong> <span class="howreset"></span> Then click “2. Flash firmware”.</p>
 </div>
 <details id="manual" open>
 <summary hidden>Or copy the file yourself (drag and drop)</summary>
 <ol id="uf2steps" hidden>
 <li>The button below only downloads the file. It does not flash the board.</li>
-<li>Press reset twice quickly (on a T1000-E, hold its button and reconnect the cable twice quickly) so the USB drive appears.</li>
+<li><span class="howreset"></span> The USB drive appears.</li>
 <li>Drag the downloaded <code>.uf2</code> file onto that drive and wait for the drive to disappear.</li>
 <li>Then click “My board is already flashed”.</li>
 </ol>
@@ -255,10 +255,24 @@ function showBoot(b){
   $("uf2steps").hidden=!uf2; $("erase").parentElement.hidden=uf2; $("flash").textContent=uf2?"Download firmware":"Flash firmware";
   // Boards with a USB update package flash from the page; drag and drop stays available underneath.
   const usb=!!dfuFor(b);
+  for(const e of document.querySelectorAll(".howreset")) e.textContent=resetHelp(b);
   $("dfubox").hidden=!usb; $("manual").open=!usb; $("manual").querySelector("summary").hidden=!usb;
   const x=bootFor(b); $("bootbox").hidden=!x; $("sense").hidden=!x?.name.includes("xiao_nrf52840_ble");
   if(x){$("bootver").textContent=x.version.replace(/^v[\d.]+-OTAFIX/,"");$("bootname").textContent=x.label}
 }
+// How each board gets into update mode by hand. UF2 boards only; ESP32 boards don't need it.
+const RESET=[
+  [/t1000/i,"The T1000-E has no reset button: hold its button and reconnect the charging cable twice quickly."],
+  [/meshtracker_x1/i,"The MeshTracker X1 has one button: plug in USB, then hold the button as it starts and keep holding for 3 seconds."],
+  [/pico|rp2040|rak_11310/i,"Unplug the board, hold its BOOT button, plug USB back in, then let go."],
+  [/xiao|ikoka/i,"Double-tap the tiny reset button next to the USB socket on the XIAO."],
+  [/rak_(4631|3401)/i,"Double-press the reset button on the RAK base board."],
+  [/sensecap_solar/i,"Double-click the RST button (not the power button), then give the drive up to 15 seconds to appear."],
+  [/wiotrackerl1/i,"Double-press the Reset button on the Wio Tracker L1."],
+  [/promicro/i,"Double-press reset. If your Pro Micro build has no reset button, touch the RST pin to GND twice quickly."],
+  [/heltec/i,"Double-press the RST button on the Heltec board."],
+  [/echo/i,"Double-press the reset button on the T-Echo."]];
+const resetHelp=b=>(RESET.find(([re])=>re.test(manifest?.hardware?.[b]||b))||[,"Double-press the board's reset button quickly."])[1];
 function download(path,name){const a=document.createElement("a");a.href=path;a.download=name||"";a.click()}
 $("dockhide").onclick=()=>{
   const small=$("dock").classList.toggle("small");
@@ -371,7 +385,7 @@ async function flash(){
   const path=files()[$("board").value];
   if(path.endsWith(".uf2")){
     download(path);
-    log("Downloaded "+path.split("/").pop()+". This has NOT flashed the board yet. "+(/t1000/i.test($("board").value)?"Hold the T1000-E's button and reconnect the cable twice quickly":"Double-tap the board's reset button")+", then drag the file onto the USB drive that appears, wait for it to restart, then click “My board is already flashed”.");
+    log("Downloaded "+path.split("/").pop()+". This has NOT flashed the board yet. "+resetHelp($("board").value)+" Then drag the file onto the USB drive that appears, wait for it to restart, then click “My board is already flashed”.");
     return;
   }
   const res=await fetch(path); if(!res.ok) throw new Error("Firmware download failed.");
@@ -405,7 +419,7 @@ async function dfuflash(){
   log("Flashing over USB. Don't unplug.");
   let shown=0;
   try{await new Dfu(p).dfuUpdate(await res.blob(),n=>{if(n>=shown+10||n===100&&shown<100){shown=n;log("  "+n+"%")}})}
-  catch(e){throw new Error("Flashing over USB failed: "+e.message+"\nPress reset twice quickly so the board is in update mode, then click “2. Flash firmware” again. If it keeps failing, use drag and drop.")}
+  catch(e){throw new Error("Flashing over USB failed: "+e.message+"\n"+resetHelp($("board").value)+" That puts the board in update mode. Then click “2. Flash firmware” again. If it keeps failing, use drag and drop.")}
   reveal(); log("Flashed. Wait 10 seconds for the board to restart, then do step 2.");
 }
 
