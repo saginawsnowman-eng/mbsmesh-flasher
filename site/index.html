@@ -1,0 +1,222 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MBSmesh flasher</title>
+<style>
+:root{color-scheme:light dark}
+body{font:16px/1.5 system-ui,sans-serif;max-width:34rem;margin:2rem auto;padding:0 1rem}
+label{display:block;margin:.6rem 0}input:not([type=checkbox]),select{display:block;width:100%;box-sizing:border-box;font:inherit;padding:.4rem}
+button{font:inherit;padding:.6rem 1rem;margin:.3rem 0}
+pre{white-space:pre-wrap;border:1px solid;padding:.7rem;min-height:6rem}
+#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(9rem,1fr));gap:.5rem;max-height:22rem;overflow:auto}
+#cards button{margin:0;font-size:.85rem}#cards button[aria-pressed=true]{outline:3px solid}
+#cards img{display:block;width:100%;height:6rem;object-fit:contain;background:#fff;margin-bottom:.3rem}
+</style><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+</head><body>
+<h1>MBSmesh flasher</h1>
+<p>Adapted from Keymind Cascade</p>
+<p>Use Chrome or Edge on a computer with a USB data cable.</p>
+
+<h2>1. Flash Keymind Cascade <small id="ver"></small></h2>
+<label>Find your board<input id="search" type="search" placeholder="For example: T096, RAK, Heltec v3"></label>
+<div id="cards"></div>
+<p>Selected: <strong id="picked">none</strong></p>
+<select id="board" hidden><option value=""></option></select>
+<label><input type="checkbox" id="erase"> Erase everything first (ESP32 first install)</label>
+<button id="flash">Flash firmware</button>
+
+<button type="button" id="done">My board is already flashed</button>
+<section id="step2" hidden>
+<h2>2. Configure</h2>
+<label>Repeater name (up to 11 characters, “ mbsmesh.com” is added)<input id="name" maxlength="11"></label>
+<p>Will show as: <strong id="preview">mbsmesh.com</strong></p>
+<button type="button" id="here">Use my current location</button>
+<label>Or search for an address or place<input id="q" placeholder="Street, town"></label>
+<button type="button" id="find">Search</button>
+<p>Then click the map to put the pin exactly where the repeater will be.</p>
+<div id="map" style="height:20rem"></div>
+<label>Latitude<input id="lat" type="number" step="any"></label>
+<label>Longitude<input id="lon" type="number" step="any"></label>
+<label>Admin password<input id="pw" type="password" maxlength="15"></label>
+<label>Site type<select id="delay">
+<option value="0.8,0.4">Suburban rooftop, 5–10 neighbors</option>
+<option value="2,2">Water or commercial tower, 20+ neighbors</option>
+<option value="1.5,1">Grain elevator, silo, tall barn, 10–20</option>
+<option value="0.3,0.1">Low or local, 1–3 neighbors</option>
+<option value="3,2.5">Mobile</option></select></label>
+<button id="setup">Set up repeater</button>
+<button id="verify" disabled>Verify after reboot</button>
+</section>
+<pre id="log" aria-live="polite"></pre>
+
+<script type="module">
+// MBS Mesh settings (match mbsmesh.com/#repeater-settings)
+const SETTINGS=["set radio 910.525,62.5,7,5","set path.hash.mode 1","set advert.interval 240",
+"set flood.advert.interval 24","set agc.reset.interval 500","set flood.max.unscoped 5","set guest.password ","set rxdelay 3",
+"region put midwest","region put mi midwest","region put mi-central mi","region put mbs mi-central",
+"region allowf *","region home mbs","region save"];
+const $=id=>document.getElementById(id), log=t=>$("log").textContent+=t+"\n";
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+let manifest, port, reader, buf="", expected;
+
+fetch("manifest.json",{cache:"no-store"}).then(r=>r.json()).then(m=>{
+  manifest=m; $("ver").textContent=m.version;
+  for(const b of Object.keys(m.boards).sort()){
+    $("board").add(new Option(b,b));
+    const info=m.info?.[b]||{}, label=info.name||b.replaceAll("_"," ");
+    const card=document.createElement("button"); card.type="button"; card.setAttribute("aria-pressed","false");
+    card.dataset.find=(label+" "+b).toLowerCase().replace(/[^a-z0-9]/g,"");
+    if(info.img){const i=document.createElement("img");i.src=info.img;i.alt="";i.loading="lazy";card.append(i)}
+    card.append(label);
+    if(info.name){const v=document.createElement("small");v.style.display="block";v.textContent=b.replaceAll("_"," ");card.append(v)}
+    card.onclick=()=>{$("board").value=b;$("picked").textContent=b.replaceAll("_"," ");
+      for(const c of $("cards").children)c.setAttribute("aria-pressed",c===card)};
+    $("cards").append(card);
+  }
+}).catch(()=>log("Couldn't load the firmware list."));
+
+async function open(retry){
+  port=retry||await navigator.serial.requestPort();
+  await port.open({baudRate:115200});
+  reader=port.readable.getReader();
+  const r=reader, d=new TextDecoder();
+  (async()=>{try{for(;;){const{value,done}=await r.read();if(done)break;buf+=d.decode(value,{stream:true})}}catch{}})();
+  await wait(2000);
+  if(!port.writable&&!retry){const p=port; await close(); await wait(3000); return open(p)}
+  await write("");
+  log("Waiting for the repeater to answer...");
+  let heard="";
+  for(let i=0;i<15;i++){
+    buf=""; await write("ver"); await wait(1500); heard+=buf;
+    if(buf.includes("->")){log("Repeater firmware "+buf.split("->").pop().trim());return}
+  }
+  throw new Error("No answer from the board. Press reset once, wait 10 seconds and try again. Check you picked the right USB port."+(heard.trim()?"\nThe board sent: "+heard.slice(-300):"\nThe board sent nothing."));
+}
+async function write(t){if(!port?.writable)throw new Error("USB connection lost. Unplug the board, plug it back in, wait 10 seconds and click the button again.");const w=port.writable.getWriter();await w.write(new TextEncoder().encode(t+"\r"));w.releaseLock()}
+async function close(){try{await reader.cancel();reader.releaseLock();await port.close()}catch{} port=null}
+async function cmd(t,secret){
+  await wait(100); buf=""; await write(t); await wait(900);
+  const shown=secret?t.split(" ").slice(0,-1).join(" ")+" ****":t;
+  if(!buf.includes("->")||/->.*(err|unknown)/i.test(buf)) throw new Error("Command failed: "+shown+(secret?"":"\n"+buf));
+  log("ok: "+shown); return buf;
+}
+async function publicKey(){
+  const m=(await cmd("get public.key")).match(/->\s*>?\s*([0-9a-f]{64})/i);
+  if(!m) throw new Error("Couldn't read the public key.");
+  return m[1].toLowerCase();
+}
+const hex=a=>[...a].map(x=>x.toString(16).padStart(2,"0")).join("");
+const taken=(pub,nodes)=>Object.keys(nodes).some(k=>k!==pub&&k.startsWith(pub.slice(0,4)));
+const reserved=pub=>/^(00|ff)/.test(pub);
+
+async function newKey(nodes){
+  const ed=await import("https://cdn.jsdelivr.net/npm/@noble/ed25519@2.1.0/+esm");
+  for(let i=0;i<5000;i++){
+    const h=new Uint8Array(await crypto.subtle.digest("SHA-512",crypto.getRandomValues(new Uint8Array(32))));
+    h[0]&=248; h[31]=(h[31]&63)|64;
+    let s=0n; for(let j=31;j>=0;j--) s=(s<<8n)+BigInt(h[j]);
+    const pub=ed.ExtendedPoint.BASE.multiply(s%ed.CURVE.n).toHex();
+    if(!reserved(pub)&&!taken(pub,nodes)) return [hex(h),pub];
+  }
+  throw new Error("Couldn't find a free ID.");
+}
+
+function reveal(){$("step2").hidden=false;$("done").hidden=true;if(map){map.invalidateSize();show(13)}}
+$("done").onclick=reveal;
+
+$("search").oninput=()=>{
+  const q=$("search").value.toLowerCase().replace(/[^a-z0-9]/g,"");
+  for(const c of $("cards").children)c.hidden=!c.dataset.find.includes(q);
+};
+
+// An advert with a location fits 23 bytes of name; " mbsmesh.com" uses 12 of them.
+function shortName(){
+  let n=$("name").value.replace(/\s*mbsmesh(\.com)?/gi,"").trim();
+  while(new TextEncoder().encode(n).length>11) n=[...n].slice(0,-1).join("");
+  return n.trim();
+}
+$("name").oninput=()=>{$("preview").textContent=(shortName()+" mbsmesh.com").trim()};
+
+async function flash(){
+  if(!$("board").value) throw new Error("Pick your board first.");
+  const path=manifest.boards[$("board").value];
+  if(path.endsWith(".uf2")){
+    const a=document.createElement("a");a.href=path;a.download="";a.click();
+    log("Downloaded. Double-tap the board's reset button, drag the file onto the USB drive that appears, wait for it to restart, then click “My board is already flashed”.\nFor a first install, check the Keymind Cascade release guide for bootloader steps first.");
+    return;
+  }
+  const res=await fetch(path); if(!res.ok) throw new Error("Firmware download failed.");
+  const bytes=new Uint8Array(await res.arrayBuffer());
+  let data=""; for(let i=0;i<bytes.length;i+=8192) data+=String.fromCharCode(...bytes.subarray(i,i+8192));
+  const {ESPLoader,Transport}=await import("https://cdn.jsdelivr.net/npm/esptool-js@0.5.4/+esm");
+  const transport=new Transport(await navigator.serial.requestPort(),false);
+  try{
+    const loader=new ESPLoader({transport,baudrate:460800});
+    await loader.main(); log("Flashing. Don't unplug.");
+    await loader.writeFlash({fileArray:[{data,address:0}],flashSize:"keep",flashMode:"keep",flashFreq:"keep",eraseAll:$("erase").checked,compress:true});
+    await loader.after(); reveal(); log("Flashed. Press reset, then do step 2.");
+  }finally{await transport.disconnect()}
+}
+
+async function setup(){
+  const name=shortName(), lat=+$("lat").value, lon=+$("lon").value, pw=$("pw").value;
+  if(!name||!$("lat").value||!$("lon").value||!pw) throw new Error("Fill in every field first.");
+  const list=await (await fetch("nodes.json",{cache:"no-store"})).json();
+  if(Date.now()/1000-list.time>86400) throw new Error("The ID list is over a day old. Tell the site admin.");
+  await open();
+  for(const c of SETTINGS) await cmd(c);
+  const [tx,direct]=$("delay").value.split(",");
+  await cmd("set txdelay "+tx); await cmd("set direct.txdelay "+direct);
+  await cmd(`set name ${name} mbsmesh.com`); await cmd("set lat "+lat); await cmd("set lon "+lon);
+  await cmd("password "+pw,true);
+  await cmd("time "+Math.floor(Date.now()/1000)).catch(()=>log("Clock not changed."));
+  let pub=await publicKey();
+  if((reserved(pub)||taken(pub,list.nodes))&&confirm("This ID is already in use. Give the repeater a new key?")){
+    const [prv,next]=await newKey(list.nodes); await cmd("set prv.key "+prv,true); pub=next;
+  }else if(reserved(pub)||taken(pub,list.nodes)) log("Warning: duplicate ID kept.");
+  expected=pub; await write("reboot"); await wait(500); await close();
+  $("verify").disabled=false; log("Rebooting. Wait 10 seconds, then click Verify.");
+}
+
+async function verify(){
+  await open();
+  if(await publicKey()!==expected) throw new Error("Key doesn't match. Don't deploy yet.");
+  await cmd("advert"); log("Done. ID "+expected.slice(0,4).toUpperCase()+"\n"+expected);
+}
+
+for(const [id,fn] of Object.entries({flash,setup,verify})) $(id).onclick=async()=>{
+  if(!navigator.serial) return log("This browser has no USB serial support. Use Chrome or Edge.");
+  $(id).disabled=true;
+  try{await fn()}catch(e){log(e.message)}finally{if(port)await close();$(id).disabled=false}
+};
+// Location: map click, device location, or typed values
+let marker, map;
+function place(lat,lon,zoom){
+  $("lat").value=(+lat).toFixed(5); $("lon").value=(+lon).toFixed(5); show(zoom);
+}
+function show(zoom){
+  if(!map||!$("lat").value||!$("lon").value) return;
+  const p=[+$("lat").value,+$("lon").value];
+  marker?marker.setLatLng(p):marker=L.circleMarker(p,{radius:9}).addTo(map);
+  if(zoom) map.setView(p,zoom);
+}
+if(location.protocol==="file:") log("Don't open this file directly. Run: python3 start.py");
+if(window.L){
+  map=L.map("map").setView([43.55,-84.05],9);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,referrerPolicy:"strict-origin-when-cross-origin",attribution:"© OpenStreetMap contributors"}).addTo(map);
+  map.on("click",e=>{const p=e.latlng.wrap();place(p.lat,p.lng)});
+}else log("Map didn't load. Type the location instead.");
+$("lat").onchange=$("lon").onchange=()=>show(13);
+$("here").onclick=()=>navigator.geolocation.getCurrentPosition(
+  p=>{place(p.coords.latitude,p.coords.longitude,15);log("Location set. Check the pin is where the repeater will be.")},
+  e=>log("Couldn't get your location ("+e.message+"). Search for the address or click the map instead."),{enableHighAccuracy:true,timeout:15000});
+$("find").onclick=async()=>{
+  const q=$("q").value.trim(); if(!q) return log("Type an address or place first.");
+  try{
+    const r=await (await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&q="+encodeURIComponent(q))).json();
+    if(!r.length) return log("No match. Try adding the town and state.");
+    place(r[0].lat,r[0].lon,16); log("Found: "+r[0].display_name);
+  }catch{log("Address search failed. Click the map instead.")}
+};
+$("q").onkeydown=e=>{if(e.key==="Enter")$("find").click()};
+</script></body></html>
