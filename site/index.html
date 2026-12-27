@@ -86,6 +86,12 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--code);border:1p
 <button type="button" id="boot">Download bootloader update</button>
 </div>
 <label><input type="checkbox" id="erase"> Erase everything first (ESP32 first install)</label>
+<ol id="uf2steps" hidden>
+<li>This board is flashed by copying a file, so the button below only downloads it.</li>
+<li>Press reset twice quickly (on a T1000-E, hold its button and reconnect the cable twice quickly) so the USB drive appears.</li>
+<li>Drag the downloaded <code>.uf2</code> file onto that drive and wait for the drive to disappear.</li>
+<li>Then click “My board is already flashed”.</li>
+</ol>
 <button id="flash">Flash firmware</button>
 
 <button type="button" id="done">My board is already flashed</button>
@@ -200,7 +206,7 @@ $("build").onchange=()=>choose($("build").value);
 
 function showBoards(){
   $("buildbox").hidden=true;
-  $("cards").textContent=""; $("board").length=1; $("board").value=""; $("picked").textContent="none"; $("bootbox").hidden=true;
+  $("cards").textContent=""; $("board").length=1; $("board").value=""; $("picked").textContent="none"; showBoot("");
   if(!manifest) return;
   const m=manifest;
   // One card per board. Builds that differ only in sensor support share it.
@@ -231,6 +237,9 @@ function showBoards(){
 
 const bootFor=b=>manifest?.boot?.[manifest.hardware?.[b]];
 function showBoot(b){
+  // UF2 boards can't be flashed from the browser: say so before they click.
+  const uf2=!!files()[b]?.endsWith(".uf2");
+  $("uf2steps").hidden=!uf2; $("erase").parentElement.hidden=uf2; $("flash").textContent=uf2?"Download firmware":"Flash firmware";
   const x=bootFor(b); $("bootbox").hidden=!x; $("sense").hidden=!x?.name.includes("xiao_nrf52840_ble");
   if(x){$("bootver").textContent=x.version.replace(/^v[\d.]+-OTAFIX/,"");$("bootname").textContent=x.label}
 }
@@ -346,7 +355,7 @@ async function flash(){
   const path=files()[$("board").value];
   if(path.endsWith(".uf2")){
     download(path);
-    log("Downloaded. "+(/t1000/i.test($("board").value)?"Hold the T1000-E's button and reconnect the cable twice quickly":"Double-tap the board's reset button")+", then drag the file onto the USB drive that appears, wait for it to restart, then click “My board is already flashed”.");
+    log("Downloaded "+path.split("/").pop()+". This has NOT flashed the board yet. "+(/t1000/i.test($("board").value)?"Hold the T1000-E's button and reconnect the cable twice quickly":"Double-tap the board's reset button")+", then drag the file onto the USB drive that appears, wait for it to restart, then click “My board is already flashed”.");
     return;
   }
   const res=await fetch(path); if(!res.ok) throw new Error("Firmware download failed.");
