@@ -69,7 +69,6 @@ def firmware():
     manifest["boards"] = builds(repeaters, manifest)
     manifest["companions"] = builds(companions, manifest)
     if not manifest["boards"]: raise SystemExit("No firmware found; keeping the old manifest")
-    for kind in ("boards", "companions"): print(kind.upper(), ";".join(sorted(manifest[kind])))
     save("manifest.json", json.dumps(manifest).encode())
 
 def bootloaders():

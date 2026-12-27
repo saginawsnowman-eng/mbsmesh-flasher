@@ -63,6 +63,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--code);border:1p
 <div id="cards"></div>
 <p>Selected: <strong id="picked">none</strong></p>
 <select id="board" hidden><option value=""></option></select>
+<label id="buildbox" hidden>Firmware option<select id="build"></select></label>
 <div id="bootbox" hidden>
 <p><strong>First, update the bootloader (recommended for this nRF52 board).</strong> OTAFIX <span id="bootver"></span> for <span id="bootname"></span>.</p>
 <ol>
@@ -142,20 +143,43 @@ const companion=()=>$("role").value==="companion";
 const files=()=>(companion()?manifest.companions:manifest.boards)||{};
 const pretty=b=>b.replace(/_companion_radio(_full)?/,"").replaceAll("_"," ").trim();
 
+const BUILD=/-(full-usb-wifi-ota|full-logging-ota|full-ota|reduced-ota reduced sensors)$/;
+function choose(b){$("board").value=b;showBoot(b)}
+function offer(builds){
+  const standard=builds.find(b=>b.includes("-reduced-ota"))||builds[0];
+  $("build").textContent="";
+  for(const b of [standard,...builds.filter(x=>x!==standard)])
+    $("build").add(new Option(b.includes("-reduced-ota")?"Standard, with LoRa updates (recommended)":"Extra sensor support",b));
+  $("buildbox").hidden=builds.length<2; choose(standard);
+}
+$("build").onchange=()=>choose($("build").value);
+
 function showBoards(){
+  $("buildbox").hidden=true;
   $("cards").textContent=""; $("board").length=1; $("board").value=""; $("picked").textContent="none"; $("bootbox").hidden=true;
   if(!manifest) return;
   const m=manifest;
+  // One card per board. Builds that differ only in sensor support share it.
+  const groups=new Map();
   for(const b of Object.keys(files()).sort()){
     $("board").add(new Option(b,b));
-    const info=m.info?.[b]||{}, label=info.name||pretty(b);
+    const g=b.replace(BUILD,""); groups.set(g,[...(groups.get(g)||[]),b]);
+  }
+  for(const [g,builds] of groups){
+    const info=m.info?.[builds[0]]||{};
+    // Drop "no external sensors" from the label unless a build with them also exists.
+    const plain=g.replace("_no_external_sensors",""), short=groups.has(plain)?g:plain;
+    const label=info.name||pretty(short);
     const card=document.createElement("button"); card.type="button"; card.setAttribute("aria-pressed","false");
-    card.dataset.find=(label+" "+b).toLowerCase().replace(/[^a-z0-9]/g,"");
+    card.dataset.find=(label+" "+builds.join(" ")).toLowerCase().replace(/[^a-z0-9]/g,"");
     if(info.img){const i=document.createElement("img");i.src=info.img;i.alt="";i.loading="lazy";card.append(i)}
     card.append(label);
-    if(info.name){const v=document.createElement("small");v.style.display="block";v.textContent=pretty(b);card.append(v)}
-    card.onclick=()=>{$("board").value=b;$("picked").textContent=pretty(b);showBoot(b);
-      for(const c of $("cards").children)c.setAttribute("aria-pressed",c===card)};
+    if(info.name){const v=document.createElement("small");v.style.display="block";v.textContent=pretty(short);card.append(v)}
+    card.onclick=()=>{
+      $("picked").textContent=pretty(short);
+      for(const c of $("cards").children)c.setAttribute("aria-pressed",c===card);
+      offer(builds);
+    };
     $("cards").append(card);
   }
   $("search").oninput();
