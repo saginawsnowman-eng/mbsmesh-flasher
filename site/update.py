@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Run hourly on a server (cron). Writes manifest.json, nodes.json and fw/ next to this file."""
-import hashlib, io, json, math, os, re, time, urllib.request, zipfile
+import hashlib, io, json, math, os, re, shutil, time, urllib.request, zipfile
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 CENTER, RADIUS_KM = (43.55, -84.05), 160   # Tri-Cities
 MESHMAPPER = "https://mbs.meshmapper.net/"
@@ -214,6 +214,7 @@ def nodes():
     if len(missing) == len(sources): raise SystemExit("No node source answered")
     save("nodes.json", json.dumps({"time": time.time(), "nodes": found, "missing": missing}).encode())
 
+shutil.copy("index.html", "thumb.html")  # served at /thumb; the page picks its settings from the address
 errors = []
 jobs = [firmware, pictures, bootloaders]
 if not os.environ.get("SKIP_NODES"): jobs.append(nodes)
