@@ -56,8 +56,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--code);border:1p
 <main>
 <div class="box">
 <h2>About this project</h2>
+<div id="about">
 <p>MBSmesh is the MeshCore network around Midland, Bay City and Saginaw, Michigan (<a href="https://mbsmesh.com">mbsmesh.com</a>). A mesh works better when its repeaters share the same radio and routing settings, and each one has an ID that no nearby repeater uses.</p>
 <p>This flasher is designed to be a one-stop shop for getting a repeater up and set up to the MBS voluntary standard. It installs Keymind Cascade firmware and applies the MBS settings. For repeaters it also checks the new ID against the repeaters it knows about, and adds “mbsmesh.com” to the name so neighbours can find the group. It can set up companion radios too.</p>
+</div>
 </div>
 
 <div class="notice">
@@ -130,7 +132,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--code);border:1p
 <button id="verify" class="rep" disabled>Verify after reboot</button>
 <div class="comp" hidden>
 <p>Then, in the MeshCore phone app:</p>
-<ol><li>Pair over Bluetooth with your new PIN.</li><li>Add the public channel <code>#mbsmesh</code>.</li><li>Leave region scope blank.</li><li>Send an advert and say hi.</li></ol>
+<ol id="companionsteps"><li>Pair over Bluetooth with your new PIN.</li><li>Add the public channel <code>#mbsmesh</code>.</li><li>Leave region scope blank.</li><li>Send an advert and say hi.</li></ol>
 </div>
 </section>
 <div class="box" id="tools">
@@ -184,17 +186,36 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--code);border:1p
 </dialog>
 
 <script type="module">
+// The same page serves two groups. /thumb is Thumb Mesh's test page: its own home region,
+// a default region for companions, and nothing added to names.
+const THUMB=/^\/thumb(\.html)?\/?$/.test(location.pathname);
+const GROUP=THUMB?"Thumb Mesh":"MBS", HOME=THUMB?"thumb":"mbs";
+const SUFFIX=THUMB?"":" mbsmesh.com", NAMEMAX=THUMB?23:11;
+const SCOPE=THUMB?"mi":""; // companion's default region
 // MBS Mesh settings (match mbsmesh.com/#repeater-settings)
 const SETTINGS=["set radio 910.525,62.5,7,5","set path.hash.mode 1","set advert.interval 240",
 "set flood.advert.interval 24","set agc.reset.interval 500","set flood.max.unscoped 5","set guest.password ","set rxdelay 3",
 "region put midwest","region put mi midwest","region put mi-central mi","region put mbs mi-central",
 "region allowf *","region home mbs","region save"];
+// Thumb Mesh uses the same list with its own name for the home region.
+if(THUMB) SETTINGS.forEach((x,i)=>SETTINGS[i]=x.replace(/\bmbs$| mbs(?= )/,m=>m.replace("mbs","thumb")));
 const $=id=>document.getElementById(id), log=t=>{
   const l=$("log"); l.textContent+=t+"\n"; $("dock").hidden=false; l.scrollTop=l.scrollHeight;
   document.body.style.paddingBottom=$("dock").offsetHeight+"px";
 };
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 let manifest, port, reader, buf="", expected, talkingToCompanion=false;
+
+if(THUMB){
+  document.title="Thumb Mesh flasher (test)"; document.querySelector("h1").textContent="Thumb Mesh flasher (test)";
+  document.querySelector('img[src="logo.png"]').remove();
+  document.querySelector('a[href="https://mbsmesh.com"]').parentElement.textContent="Test page, hosted by MBSmesh.";
+  $("about").textContent="A test copy of the MBSmesh flasher with Thumb Mesh settings. It installs Keymind Cascade firmware, puts repeaters in the thumb home region and sets companions to the mi region. Radio and other settings match the MBS page. It does not add anything to your node's name.";
+  $("name").maxLength=NAMEMAX; $("tname").maxLength=NAMEMAX; $("preview").textContent="";
+  $("namelabel").textContent="Repeater name (up to "+NAMEMAX+" characters)";
+  $("tnamelabel").textContent="Name (up to "+NAMEMAX+" characters)";
+  $("companionsteps").innerHTML="<li>Pair over Bluetooth with your new PIN.</li><li>Check your region scope is <code>mi</code>.</li><li>Send an advert and say hi.</li>";
+}
 
 fetch("manifest.json",{cache:"no-store"}).then(r=>r.json()).then(m=>{
   manifest=m; $("ver").textContent=m.version;
@@ -306,8 +327,8 @@ $("role").onchange=()=>{
   const c=companion();
   for(const e of document.querySelectorAll(".rep"))e.hidden=c;
   for(const e of document.querySelectorAll(".comp"))e.hidden=!c;
-  $("name").maxLength=c?31:11; $("name").value=""; $("preview").textContent="mbsmesh.com";
-  $("namelabel").textContent=c?"Your name on the mesh, for example first name and town":"Repeater name (up to 11 characters, “ mbsmesh.com” is added)";
+  $("name").maxLength=c?31:NAMEMAX; $("name").value=""; $("preview").textContent=SUFFIX.trim();
+  $("namelabel").textContent=c?"Your name on the mesh, for example first name and town":"Repeater name (up to "+NAMEMAX+" characters"+(SUFFIX?", “"+SUFFIX+"” is added":"")+")";
   $("setup").textContent=c?"Set up companion":"Set up repeater";
   expected=undefined; $("verify").disabled=true; showBoards();
 };
@@ -381,11 +402,11 @@ $("search").oninput=()=>{
 
 // An advert with a location fits 23 bytes of name; " mbsmesh.com" uses 12 of them.
 function shortName(value=$("name").value){
-  let n=value.replace(/\s*mbsmesh(\.com)?/gi,"").trim();
-  while(new TextEncoder().encode(n).length>11) n=[...n].slice(0,-1).join("");
+  let n=(THUMB?value:value.replace(/\s*mbsmesh(\.com)?/gi,"")).trim();
+  while(new TextEncoder().encode(n).length>NAMEMAX) n=[...n].slice(0,-1).join("");
   return n.trim();
 }
-$("name").oninput=()=>{$("preview").textContent=(shortName()+" mbsmesh.com").trim()};
+$("name").oninput=()=>{$("preview").textContent=(shortName()+SUFFIX).trim()};
 
 async function flash(){
   if(!$("board").value) throw new Error("Pick your board first.");
@@ -430,6 +451,26 @@ async function dfuflash(){
   reveal(); log("Flashed. Wait 10 seconds for the board to restart, then do step 2.");
 }
 
+// Leave the text terminal, send one app-protocol frame, then come back.
+async function frame(payload){
+  await write("+++MESHCORE-TERM-STOP"); await wait(1000); buf="";
+  const w=port.writable.getWriter();
+  await w.write(new Uint8Array([0x3c,payload.length&255,payload.length>>8,...payload])); w.releaseLock();
+  await wait(2000); const reply=buf;
+  await write("+++MESHCORE-TERM-START"); await wait(1000);
+  return reply;
+}
+async function setScope(){
+  const name=new Uint8Array(31); name.set(new TextEncoder().encode(SCOPE));
+  const key=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode("#"+SCOPE))).slice(0,16);
+  const reply=await frame([63,...name,...key]); // 63: set default flood scope, answered by OK (0)
+  if(reply.includes(">\u0001\u0000\u0000")) log("ok: region scope "+SCOPE);
+  else showError("The region wasn't confirmed. After pairing, set your region to “"+SCOPE+"” in the phone app.");
+}
+async function scopeNow(){
+  const reply=await frame([64]); // 64: get default flood scope, answered by code 28 and the name
+  const at=reply.indexOf("\u001c"); return at<0?null:reply.slice(at+1,at+32).split("\u0000")[0];
+}
 async function setupCompanion(){
   const name=$("name").value.trim(), pin=$("pin").value.trim(), lat=$("lat").value, lon=$("lon").value;
   if(!name) throw new Error("Type your name first.");
@@ -443,8 +484,9 @@ async function setupCompanion(){
   // Its 2.4 GHz radio has to be on first; boards without that switch just refuse it.
   await cmd("set 2.4ghz on").catch(()=>{});
   await cmd("set bluetooth on").catch(()=>log("Couldn't turn Bluetooth on. If your phone can't find the board, use Check or change settings."));
+  if(SCOPE) await setScope();
   await write("reboot"); await wait(500); await close();
-  log("Done. Your companion is restarting. Now pair it in the phone app and add #mbsmesh.");
+  log("Done. Your companion is restarting. Now pair it in the phone app"+(THUMB?".":" and add #mbsmesh."));
 }
 
 async function setup(){
@@ -458,7 +500,7 @@ async function setup(){
   for(const c of SETTINGS) await cmd(c);
   const [tx,direct]=$("delay").value.split(",");
   await cmd("set txdelay "+tx); await cmd("set direct.txdelay "+direct);
-  await cmd(`set name ${name} mbsmesh.com`); await cmd("set lat "+lat); await cmd("set lon "+lon);
+  await cmd("set name "+name+SUFFIX); await cmd("set lat "+lat); await cmd("set lon "+lon);
   await cmd("password "+pw,true);
   await cmd("time "+Math.floor(Date.now()/1000)).catch(()=>log("Clock not changed."));
   let pub=await publicKey();
@@ -482,8 +524,8 @@ $("trole").onchange=()=>{
   const c=tcomp();
   for(const e of document.querySelectorAll(".trep"))e.hidden=c;
   for(const e of document.querySelectorAll(".tcomp"))e.hidden=!c;
-  $("tname").maxLength=c?31:11; $("tname").value="";
-  $("tnamelabel").textContent=c?"Name":"Name (up to 11 characters, “ mbsmesh.com” is added)";
+  $("tname").maxLength=c?31:NAMEMAX; $("tname").value="";
+  $("tnamelabel").textContent=c?"Name":"Name (up to "+NAMEMAX+" characters"+(SUFFIX?", “"+SUFFIX+"” is added":"")+")";
   $("secretword").textContent=c?"PIN":"password";
   $("results").hidden=true;
 };
@@ -521,8 +563,8 @@ async function regionsWrong(){
     const m=line.match(/^( *)([^\s^]+)(\^?)( F)?\s*$/); if(!m) continue;
     const depth=m[1].length; path.length=depth; found[m[2]]={parent:path[depth-1],flood:!!m[4]}; path[depth]=m[2];
   }
-  const want={"midwest":"*","mi":"midwest","mi-central":"mi","mbs":"mi-central"};
-  const ok=found["*"]?.flood && Object.entries(want).every(([n,p])=>found[n]?.parent===p&&found[n].flood) && /home is (now )?mbs\b/.test(home);
+  const want={"midwest":"*","mi":"midwest","mi-central":"mi",[HOME]:"mi-central"};
+  const ok=found["*"]?.flood && Object.entries(want).every(([n,p])=>found[n]?.parent===p&&found[n].flood) && new RegExp("home is (now )?"+HOME+"\\b").test(home);
   return !ok;
 }
 
@@ -534,7 +576,7 @@ async function check(){
     const [,key,...rest]=command.split(" "), want=rest.join(" "), have=await ask("get "+key);
     if(have===null){unread++; row("? "+key+": couldn't read it")}
     else if(same(have,want)) good++;
-    else{bad++; row(key+" is "+(have||"blank")+", MBS uses "+(want||"blank"),[command])}
+    else{bad++; row(key+" is "+(have||"blank")+", "+GROUP+" uses "+(want||"blank"),[command])}
   };
   const name=await ask("get name"), lat=await ask("get lat"), lon=await ask("get lon");
   for(const s of c?SETTINGS.filter(x=>x.startsWith("set radio ")):SETTINGS.filter(x=>x.startsWith("set "))) await compare(s);
@@ -543,13 +585,19 @@ async function check(){
     if(bt&&/^\s*>?\s*(bluetooth\s+)?off\b/i.test(bt)){bad++; row("Bluetooth is off, so your phone can't find this board",["set 2.4ghz on","set bluetooth on"])}
     else if(bt&&/^\s*>?\s*(bluetooth\s+)?on\b/i.test(bt)) good++;
     else{unread++; row("? Bluetooth: couldn't read it")}
+    if(SCOPE){
+      const have=await scopeNow();
+      if(have===null){unread++; row("? Region: couldn't read it")}
+      else if(have===SCOPE) good++;
+      else{bad++; row("Region is "+(have||"blank")+", "+GROUP+" uses "+SCOPE,["scope"])}
+    }
   }
   if(!c){
     const wrong=await regionsWrong();
     if(wrong===null){unread++; row("? Regions: couldn't read them")}
-    else if(wrong){bad++; row("Regions don't match midwest → mi → mi-central → mbs",SETTINGS.filter(x=>x.startsWith("region ")))}
+    else if(wrong){bad++; row("Regions don't match midwest → mi → mi-central → "+HOME,SETTINGS.filter(x=>x.startsWith("region ")))}
     else good++;
-    if(name!==null&&!/mbsmesh\.com/i.test(name)) row("! The name doesn't end in mbsmesh.com. Change it below if you want to.");
+    if(SUFFIX&&name!==null&&!/mbsmesh\.com/i.test(name)) row("! The name doesn't end in mbsmesh.com. Change it below if you want to.");
     const tx=await ask("get txdelay"), direct=await ask("get direct.txdelay");
     if(tx!==null&&direct!==null){
       const match=[...$("delay").options].find(o=>same(tx+","+direct,o.value));
@@ -573,7 +621,7 @@ async function apply(){
   const c=tcomp(), cmds=[...$("report").querySelectorAll("input:checked")].flatMap(b=>b.fix);
   const secret=[];
   const name=c?$("tname").value.trim():shortName($("tname").value), lat=$("tlat").value, lon=$("tlon").value;
-  if(name) cmds.push("set name "+name+(c?"":" mbsmesh.com"));
+  if(name) cmds.push("set name "+name+(c?"":SUFFIX));
   if(!!lat!==!!lon) throw new Error("Fill in both latitude and longitude, or neither.");
   if(lat) cmds.push("set lat "+(+lat),"set lon "+(+lon));
   if(c){
@@ -586,7 +634,7 @@ async function apply(){
   }
   if(!cmds.length&&!secret.length) throw new Error("Nothing to change. Tick a difference or fill in a box.");
   talkingToCompanion=c; await open();
-  for(const x of cmds) await cmd(x).catch(e=>{if(x!=="set 2.4ghz on")throw e});
+  for(const x of cmds) if(x==="scope") await setScope(); else await cmd(x).catch(e=>{if(x!=="set 2.4ghz on")throw e});
   for(const x of secret) await cmd(x,true);
   await write("reboot"); await wait(500); await close();
   $("results").hidden=true; $("tpw").value=$("tpin").value="";
