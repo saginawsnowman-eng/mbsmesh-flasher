@@ -133,7 +133,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--code);border:1p
 <button id="verify" class="rep" disabled>Verify after reboot</button>
 <div class="comp" hidden>
 <p>Then, in the MeshCore phone app:</p>
-<ol id="companionsteps"><li>Pair over Bluetooth with your new PIN.</li><li>Add the public channel <code>#mbsmesh</code>.</li><li>Leave region scope blank.</li><li>Send an advert and say hi.</li></ol>
+<ol id="companionsteps"><li>Pair over Bluetooth with your new PIN.</li><li>Add the public channel <code>#mbsmesh</code>.</li><li>Check your region scope is <code>mi</code>.</li><li>Send an advert and say hi.</li></ol>
 </div>
 </section>
 <div class="box" id="tools">
@@ -197,7 +197,7 @@ const DOMAIN=THUMB?"thumbmesh.com":"mbsmesh.com";
 const suffix=box=>$(box).checked?" "+DOMAIN:"";
 const nameMax=box=>23-suffix(box).length;
 const nameRule=box=>"up to "+nameMax(box)+" characters"+(suffix(box)?", “"+suffix(box)+"” is added":"");
-const SCOPE=THUMB?"mi":""; // companion's default region
+const SCOPE="mi"; // companion's default region
 // MBS Mesh settings (match mbsmesh.com/#repeater-settings)
 const SETTINGS=["set radio 910.525,62.5,7,5","set path.hash.mode 1","set advert.interval 240",
 "set flood.advert.interval 24","set agc.reset.interval 500","set flood.max.unscoped 5","set guest.password ","set rxdelay 3",
