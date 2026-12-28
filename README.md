@@ -18,6 +18,28 @@ Needs Chrome or Edge on a computer, and a USB data cable.
 - Checks a repeater's new ID against known nearby repeaters.
 - Checks or changes the settings on a board that is already running. It never changes the identity key there.
 
+## Settings applied to repeaters
+
+**These are the MBS group's voluntary choices. Check each one if you make your own copy.**
+
+| Command | What it does |
+|---|---|
+| `set radio 910.525,62.5,7,5` | Frequency, bandwidth, spreading factor, coding rate |
+| `set dutycycle 100` | **No transmit time limit** (firmware default is 50%). Check your local rules |
+| `set powersaving off` | **Device stays awake.** Uses more battery |
+| `set radio.fem.rxgain off` | **Receive amplifier off**, on boards that have one. Less receive sensitivity |
+| `set agc.reset.interval 500` | Resets the receiver's gain control every 500 seconds |
+| `set battery.alert on mbs` | **Low-battery warnings to `#repeaters`** (`thumb` region on `/thumb`) |
+| `set flood.max.unscoped 5` | Messages with no region stop after 5 hops |
+| `set path.hash.mode 1` | 2-byte path IDs; repeaters on the route need firmware 1.14 or newer |
+| `set advert.interval 240`, `set flood.advert.interval 24` | How often the repeater announces itself (minutes, hours) |
+| `set rxdelay 3` | Receive processing delay |
+| `set guest.password` (blank) | No guest password |
+| `region ...` | midwest → mi → mi-central → mbs (`thumb` on `/thumb`), home region `mbs` |
+
+Transmit delays depend on the site type picked on the page. The firmware also limits `#wardriving`
+relaying to 3 hops by default; the flasher does not change that.
+
 ## How it stays up to date
 
 GitHub Actions runs `.github/workflows/publish.yml` every 6 hours and on every push to `main`.
