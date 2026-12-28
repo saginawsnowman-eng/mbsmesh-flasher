@@ -10,6 +10,8 @@ firmware and applies a mesh group's voluntary settings. **Experimental. Use at y
 
 Needs Chrome or Edge on a computer, and a USB data cable.
 
+Questions or problems? Email [flasher@mbsmesh.com](mailto:flasher@mbsmesh.com).
+
 ## What it does
 
 - Flashes repeater and companion firmware (ESP32 from the page; nRF52 over USB or by drag and drop).
@@ -79,7 +81,7 @@ Look after these:
    | File | Change |
    |---|---|
    | `wrangler.jsonc` | `name`, which sets your web address |
-   | `site/index.html` | `SETTINGS`, `DOMAIN`, the radio line in `setupCompanion`, region names in `regionsWrong`, map start point, titles, About text, disclaimer, links |
+   | `site/index.html` | `SETTINGS`, `DOMAIN`, the radio line in `setupCompanion`, region names in `regionsWrong`, map start point, titles, About text, disclaimer, contact email, links |
    | `tests/check.py` | The same settings |
    | `site/update.py` | `CENTER`, `RADIUS_KM`, `MESHMAPPER`, and the node sources in `nodes()` |
    | `site/logo.png`, `site/favicon.png` | Your artwork |
