@@ -200,7 +200,7 @@ const nameRule=box=>"up to "+nameMax(box)+" characters"+(suffix(box)?", “"+suf
 const SCOPE=THUMB?"mi":""; // companion's default region
 // MBS Mesh settings (match mbsmesh.com/#repeater-settings)
 const SETTINGS=["set radio 910.525,62.5,7,5","set path.hash.mode 1","set advert.interval 240",
-"set flood.advert.interval 24","set agc.reset.interval 500","set flood.max.unscoped 5","set guest.password ","set rxdelay 3",
+"set flood.advert.interval 24","set agc.reset.interval 500","set flood.max.unscoped 5","set guest.password ","set rxdelay 3","set dutycycle 100","set powersaving off",
 "region put midwest","region put mi midwest","region put mi-central mi","region put mbs mi-central",
 "region allowf *","region home mbs","region save"];
 // Thumb Mesh uses the same list with its own name for the home region.
@@ -559,7 +559,7 @@ async function askText(t){
   return /ERROR|Error|unknown|Err -/.test(reply)?null:reply.replace(/^[ \t]*->[ \t]?/m,"");
 }
 function same(have,want){
-  const a=have.split(","), b=want.split(",");
+  const a=have.replace(/%\s*$/,"").split(","), b=want.split(","); // duty cycle answers as "100.0%"
   return a.length===b.length&&a.every((x,i)=>{
     const y=b[i];
     return x.trim()!==""&&y!==""&&!isNaN(x)&&!isNaN(y)?Math.abs(x-y)<0.001:x.trim()===y.trim();
