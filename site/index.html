@@ -58,7 +58,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--code);border:1p
 <h2>About this project</h2>
 <div id="about">
 <p>MBSmesh is the MeshCore network around Midland, Bay City and Saginaw, Michigan (<a href="https://mbsmesh.com">mbsmesh.com</a>). A mesh works better when its repeaters share the same radio and routing settings, and each one has an ID that no nearby repeater uses.</p>
-<p>This flasher is designed to be a one-stop shop for getting a repeater up and set up to the MBS voluntary standard. It installs Keymind Cascade firmware and applies the MBS settings. For repeaters it also checks the new ID against the repeaters it knows about, and adds “mbsmesh.com” to the name so neighbours can find the group. It can set up companion radios too.</p>
+<p>This flasher is designed to be a one-stop shop for getting a repeater up and set up to the MBS voluntary standard. It installs Keymind Cascade firmware and applies the MBS settings. For repeaters it also checks the new ID against the repeaters it knows about, and, unless you untick the box, adds “mbsmesh.com” to the name so neighbours can find the group. It can set up companion radios too.</p>
 </div>
 </div>
 
@@ -111,6 +111,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--code);border:1p
 <section id="step2" class="box" hidden>
 <h2>2. Configure</h2>
 <label><span id="namelabel">Repeater name (up to 11 characters, “ mbsmesh.com” is added)</span><input id="name" maxlength="11"></label>
+<label class="rep"><input type="checkbox" id="adddomain" checked> Add <span class="domain">mbsmesh.com</span> to the name</label>
 <p class="rep">Will show as: <strong id="preview">mbsmesh.com</strong></p>
 <p class="comp" hidden>Location is optional for a companion. Leave it empty if you move around.</p>
 <button type="button" id="here">Use my current location</button>
@@ -146,6 +147,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--code);border:1p
 <details><summary>Change name, location or <span id="secretword">password</span></summary>
 <p>Leave a box empty to keep what the board has.</p>
 <label><span id="tnamelabel">Name (up to 11 characters, “ mbsmesh.com” is added)</span><input id="tname" maxlength="11"></label>
+<label class="trep"><input type="checkbox" id="tadddomain" checked> Add <span class="domain">mbsmesh.com</span> to the name</label>
 <label>Latitude<input id="tlat" type="number" step="any"></label>
 <label>Longitude<input id="tlon" type="number" step="any"></label>
 <label class="trep">New admin password<input id="tpw" type="password" maxlength="15" autocomplete="new-password"></label>
@@ -190,7 +192,11 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--code);border:1p
 // a default region for companions, and nothing added to names.
 const THUMB=/^\/thumb(\.html)?\/?$/.test(location.pathname);
 const GROUP=THUMB?"Thumb Mesh":"MBS", HOME=THUMB?"thumb":"mbs";
-const SUFFIX=THUMB?"":" mbsmesh.com", NAMEMAX=THUMB?23:11;
+const DOMAIN=THUMB?"thumbmesh.com":"mbsmesh.com";
+// Repeater names get the group's domain unless the box is unticked. A name has 23 bytes to spare.
+const suffix=box=>$(box).checked?" "+DOMAIN:"";
+const nameMax=box=>23-suffix(box).length;
+const nameRule=box=>"up to "+nameMax(box)+" characters"+(suffix(box)?", “"+suffix(box)+"” is added":"");
 const SCOPE=THUMB?"mi":""; // companion's default region
 // MBS Mesh settings (match mbsmesh.com/#repeater-settings)
 const SETTINGS=["set radio 910.525,62.5,7,5","set path.hash.mode 1","set advert.interval 240",
@@ -210,12 +216,19 @@ if(THUMB){
   document.title="Thumb Mesh flasher (test)"; document.querySelector("h1").textContent="Thumb Mesh flasher (test)";
   document.querySelector('img[src="logo.png"]').remove();
   document.querySelector('a[href="https://mbsmesh.com"]').parentElement.textContent="Test page, hosted by MBSmesh.";
-  $("about").textContent="A test copy of the MBSmesh flasher with Thumb Mesh settings. It installs Keymind Cascade firmware, puts repeaters in the thumb home region and sets companions to the mi region. Radio and other settings match the MBS page. It does not add anything to your node's name.";
-  $("name").maxLength=NAMEMAX; $("tname").maxLength=NAMEMAX; $("preview").textContent="";
-  $("namelabel").textContent="Repeater name (up to "+NAMEMAX+" characters)";
-  $("tnamelabel").textContent="Name (up to "+NAMEMAX+" characters)";
+  $("about").textContent="A test copy of the MBSmesh flasher with Thumb Mesh settings. It installs Keymind Cascade firmware, puts repeaters in the thumb home region and sets companions to the mi region. Radio and other settings match the MBS page. Repeater names get thumbmesh.com added unless you untick the box.";
   $("companionsteps").innerHTML="<li>Pair over Bluetooth with your new PIN.</li><li>Check your region scope is <code>mi</code>.</li><li>Send an advert and say hi.</li>";
 }
+// Name boxes: keep the hints, length limit and preview in step with the tick boxes.
+function naming(){
+  for(const e of document.querySelectorAll(".domain")) e.textContent=DOMAIN;
+  if(!companion()){
+    $("name").maxLength=nameMax("adddomain"); $("namelabel").textContent="Repeater name ("+nameRule("adddomain")+")";
+    $("preview").textContent=(shortName()+suffix("adddomain")).trim();
+  }
+  if(!tcomp()){$("tname").maxLength=nameMax("tadddomain"); $("tnamelabel").textContent="Name ("+nameRule("tadddomain")+")"}
+}
+$("adddomain").onchange=$("tadddomain").onchange=()=>naming();
 
 fetch("manifest.json",{cache:"no-store"}).then(r=>r.json()).then(m=>{
   manifest=m; $("ver").textContent=m.version;
@@ -327,8 +340,8 @@ $("role").onchange=()=>{
   const c=companion();
   for(const e of document.querySelectorAll(".rep"))e.hidden=c;
   for(const e of document.querySelectorAll(".comp"))e.hidden=!c;
-  $("name").maxLength=c?31:NAMEMAX; $("name").value=""; $("preview").textContent=SUFFIX.trim();
-  $("namelabel").textContent=c?"Your name on the mesh, for example first name and town":"Repeater name (up to "+NAMEMAX+" characters"+(SUFFIX?", “"+SUFFIX+"” is added":"")+")";
+  $("name").maxLength=31; $("name").value="";
+  if(c) $("namelabel").textContent="Your name on the mesh, for example first name and town"; else naming();
   $("setup").textContent=c?"Set up companion":"Set up repeater";
   expected=undefined; $("verify").disabled=true; showBoards();
 };
@@ -400,13 +413,13 @@ $("search").oninput=()=>{
   for(const c of $("cards").children)c.hidden=!c.dataset.find.includes(q);
 };
 
-// An advert with a location fits 23 bytes of name; " mbsmesh.com" uses 12 of them.
-function shortName(value=$("name").value){
-  let n=(THUMB?value:value.replace(/\s*mbsmesh(\.com)?/gi,"")).trim();
-  while(new TextEncoder().encode(n).length>NAMEMAX) n=[...n].slice(0,-1).join("");
+// An advert with a location fits 23 bytes of name, so the added domain shortens what you can type.
+function shortName(value=$("name").value,box="adddomain"){
+  let n=(suffix(box)?value.replace(new RegExp("\\s*"+DOMAIN.split(".")[0]+"(\\.com)?","gi"),""):value).trim();
+  while(new TextEncoder().encode(n).length>nameMax(box)) n=[...n].slice(0,-1).join("");
   return n.trim();
 }
-$("name").oninput=()=>{$("preview").textContent=(shortName()+SUFFIX).trim()};
+$("name").oninput=()=>{$("preview").textContent=(shortName()+suffix("adddomain")).trim()};
 
 async function flash(){
   if(!$("board").value) throw new Error("Pick your board first.");
@@ -500,7 +513,7 @@ async function setup(){
   for(const c of SETTINGS) await cmd(c);
   const [tx,direct]=$("delay").value.split(",");
   await cmd("set txdelay "+tx); await cmd("set direct.txdelay "+direct);
-  await cmd("set name "+name+SUFFIX); await cmd("set lat "+lat); await cmd("set lon "+lon);
+  await cmd("set name "+name+suffix("adddomain")); await cmd("set lat "+lat); await cmd("set lon "+lon);
   await cmd("password "+pw,true);
   await cmd("time "+Math.floor(Date.now()/1000)).catch(()=>log("Clock not changed."));
   let pub=await publicKey();
@@ -524,8 +537,8 @@ $("trole").onchange=()=>{
   const c=tcomp();
   for(const e of document.querySelectorAll(".trep"))e.hidden=c;
   for(const e of document.querySelectorAll(".tcomp"))e.hidden=!c;
-  $("tname").maxLength=c?31:NAMEMAX; $("tname").value="";
-  $("tnamelabel").textContent=c?"Name":"Name (up to "+NAMEMAX+" characters"+(SUFFIX?", “"+SUFFIX+"” is added":"")+")";
+  $("tname").maxLength=31; $("tname").value="";
+  if(c) $("tnamelabel").textContent="Name"; else naming();
   $("secretword").textContent=c?"PIN":"password";
   $("results").hidden=true;
 };
@@ -597,7 +610,7 @@ async function check(){
     if(wrong===null){unread++; row("? Regions: couldn't read them")}
     else if(wrong){bad++; row("Regions don't match midwest → mi → mi-central → "+HOME,SETTINGS.filter(x=>x.startsWith("region ")))}
     else good++;
-    if(SUFFIX&&name!==null&&!/mbsmesh\.com/i.test(name)) row("! The name doesn't end in mbsmesh.com. Change it below if you want to.");
+    if(suffix("tadddomain")&&name!==null&&!name.toLowerCase().includes(DOMAIN)) row("! The name doesn't end in "+DOMAIN+". Change it below if you want to.");
     const tx=await ask("get txdelay"), direct=await ask("get direct.txdelay");
     if(tx!==null&&direct!==null){
       const match=[...$("delay").options].find(o=>same(tx+","+direct,o.value));
@@ -620,8 +633,8 @@ async function check(){
 async function apply(){
   const c=tcomp(), cmds=[...$("report").querySelectorAll("input:checked")].flatMap(b=>b.fix);
   const secret=[];
-  const name=c?$("tname").value.trim():shortName($("tname").value), lat=$("tlat").value, lon=$("tlon").value;
-  if(name) cmds.push("set name "+name+(c?"":SUFFIX));
+  const name=c?$("tname").value.trim():shortName($("tname").value,"tadddomain"), lat=$("tlat").value, lon=$("tlon").value;
+  if(name) cmds.push("set name "+name+(c?"":suffix("tadddomain")));
   if(!!lat!==!!lon) throw new Error("Fill in both latitude and longitude, or neither.");
   if(lat) cmds.push("set lat "+(+lat),"set lon "+(+lon));
   if(c){
@@ -641,6 +654,7 @@ async function apply(){
   log("Changes sent. The board is restarting. Check it again in about 10 seconds.");
 }
 
+naming();
 for(const [id,fn] of Object.entries({flash,dfumode,dfuflash,setup,verify,check,apply})) $(id).onclick=async()=>{
   if(!agreed()) return;
   if(!navigator.serial) return log("This browser has no USB serial support. Use Chrome or Edge.");
