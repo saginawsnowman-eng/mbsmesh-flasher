@@ -88,6 +88,12 @@ To include it, leave out `SKIP_NODES=1`.
 | `site/update.py` | Downloads firmware, pictures, bootloaders and node lists |
 | `tests/check.py` | Checks that must pass before publishing |
 
+## Licence
+
+The code in this repository is under the [MIT licence](LICENSE). Two things are not covered: the MBS
+Mesh logo and artwork (`site/logo.png`, `site/favicon.png`), which belong to MBS Mesh, and the
+firmware, bootloaders and pictures the page downloads, which keep their own authors' terms.
+
 ## Credits
 
 MeshCore is © Scott Powell / rippleradios.com and contributors. Keymind Cascade builds are published
