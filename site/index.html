@@ -273,6 +273,13 @@ const RESET=[
   [/heltec/i,"Double-press the RST button on the Heltec board."],
   [/echo/i,"Double-press the reset button on the T-Echo."]];
 const resetHelp=b=>(RESET.find(([re])=>re.test(manifest?.hardware?.[b]||b))||[,"Double-press the board's reset button quickly."])[1];
+// What to try when a freshly flashed board doesn't answer over USB.
+const wake=()=>{
+  const hw=manifest?.hardware?.[$("board").value]||$("board").value;
+  if(/t096/i.test(hw)) return "On the T096, press the button on the opposite side from the reset button twice, wait 10 seconds and try again.";
+  if(/t1000/i.test(hw)) return "Unplug the T1000-E, plug it back in, wait 30 seconds and try again.";
+  return "Unplug the board and plug it back in (if it has a battery, press reset instead), wait 10 seconds and try again.";
+};
 function download(path,name){const a=document.createElement("a");a.href=path;a.download=name||"";a.click()}
 $("dockhide").onclick=()=>{
   const small=$("dock").classList.toggle("small");
@@ -322,7 +329,7 @@ async function open(retry){
     buf=""; await write("ver"); await wait(1500); heard+=buf;
     if(buf.includes("->")){log("Board firmware "+buf.split("->").pop().trim());return}
   }
-  throw new Error("No answer from the board. Unplug the board and plug it back in (if it has a battery, press reset instead), wait 10 seconds and try again. Check you picked the right USB port."+(heard.trim()?"\nThe board sent: "+heard.slice(-300):"\nThe board sent nothing."));
+  throw new Error("No answer from the board. "+wake()+" Check you picked the right USB port."+(heard.trim()?"\nThe board sent: "+heard.slice(-300):"\nThe board sent nothing."));
 }
 async function write(t){if(!port?.writable)throw new Error("USB connection lost. Unplug the board, plug it back in, wait 10 seconds and click the button again.");const w=port.writable.getWriter();await w.write(new TextEncoder().encode(t+"\r"));w.releaseLock()}
 async function close(){try{await reader.cancel();reader.releaseLock();await port.close()}catch{} port=null}
@@ -590,7 +597,7 @@ for(const [id,fn] of Object.entries({flash,dfumode,dfuflash,setup,verify,check,a
   if(!agreed()) return;
   if(!navigator.serial) return log("This browser has no USB serial support. Use Chrome or Edge.");
   $(id).disabled=true;
-  try{await fn()}catch(e){showError(e.message)}finally{if(port)await close();$(id).disabled=false}
+  try{await fn()}catch(e){showError(/device has been lost/i.test(e.message)?"The USB connection to the board dropped. "+wake():e.message)}finally{if(port)await close();$(id).disabled=false}
 };
 // Location: map click, device location, or typed values
 let marker, map;
