@@ -511,6 +511,9 @@ async function setup(){
   if(list.missing?.length) log("Warning: the duplicate check is incomplete. Not checked: "+list.missing.join(", "));
   talkingToCompanion=false; await open();
   for(const c of SETTINGS) await cmd(c);
+  // Low-battery warnings, sent to #repeaters within the home region. A board without the feature still finishes setup.
+  await cmd("set battery.alert on "+HOME).then(()=>log("Low-battery alerts will go to the #repeaters channel."),
+    ()=>log("Couldn't turn on low-battery alerts on this board. Setup continues."));
   const [tx,direct]=$("delay").value.split(",");
   await cmd("set txdelay "+tx); await cmd("set direct.txdelay "+direct);
   await cmd("set name "+name+suffix("adddomain")); await cmd("set lat "+lat); await cmd("set lon "+lon);
@@ -607,6 +610,10 @@ async function check(){
   }
   if(!c){
     const wrong=await regionsWrong();
+    const alerts=await ask("get battery.alert");
+    if(alerts===null){unread++; row("? Battery alerts: couldn't read them")}
+    else if(/^on\b/i.test(alerts.trim())) good++;
+    else{bad++; row("Low-battery alerts are off",["set battery.alert on "+HOME])}
     if(wrong===null){unread++; row("? Regions: couldn't read them")}
     else if(wrong){bad++; row("Regions don't match midwest → mi → mi-central → "+HOME,SETTINGS.filter(x=>x.startsWith("region ")))}
     else good++;
