@@ -131,6 +131,13 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--code);border:1p
 <option value="3,2.5">Mobile</option></select></label>
 <button id="setup">Set up repeater</button>
 <button id="verify" class="rep" disabled>Verify after reboot</button>
+<div id="backupbox" class="notice" hidden>
+<h2>Save your backup</h2>
+<p>This file holds the private key, <span class="rep">admin password</span><span class="comp" hidden>Bluetooth PIN</span> and settings of <strong id="backupname"></strong>. With it you can put the same identity on a replacement board.</p>
+<p><strong>Keep it private.</strong> Anyone who has it can copy your board’s identity. Never send it to anyone, including us. It is made in your browser and isn’t uploaded.</p>
+<p class="comp" hidden>It does not include your contacts, channels or messages. Export those from the phone app.</p>
+<button type="button" id="savebackup">Save backup file</button>
+</div>
 <div class="comp" hidden>
 <p>Then, in the MeshCore phone app:</p>
 <ol id="companionsteps"><li>Pair over Bluetooth with your new PIN.</li><li>Add the public channel <code>#mbsmesh</code>.</li><li>Leave region scope blank.</li><li>Send an advert and say hi.</li></ol>
@@ -348,7 +355,7 @@ $("role").onchange=()=>{
   $("name").maxLength=31; $("name").value="";
   if(c) $("namelabel").textContent="Your name on the mesh, for example first name and town"; else naming();
   $("setup").textContent=c?"Set up companion":"Set up repeater";
-  expected=undefined; $("verify").disabled=true; showBoards();
+  expected=undefined; $("verify").disabled=true; forgetBackup(); showBoards();
 };
 
 async function open(retry){
@@ -397,13 +404,18 @@ const hex=a=>[...a].map(x=>x.toString(16).padStart(2,"0")).join("");
 const taken=(pub,nodes)=>Object.keys(nodes).some(k=>k!==pub&&k.startsWith(pub.slice(0,4)));
 const reserved=pub=>/^(00|ff)/.test(pub);
 
+const loadEd=()=>import("https://cdn.jsdelivr.net/npm/@noble/ed25519@2.1.0/+esm");
+// The public key that belongs to a private key (its first 32 bytes, lowest byte first).
+function publicOf(ed,h){
+  let s=0n; for(let j=31;j>=0;j--) s=(s<<8n)+BigInt(h[j]);
+  return ed.ExtendedPoint.BASE.multiply(s%ed.CURVE.n).toHex();
+}
 async function newKey(nodes){
-  const ed=await import("https://cdn.jsdelivr.net/npm/@noble/ed25519@2.1.0/+esm");
+  const ed=await loadEd();
   for(let i=0;i<5000;i++){
     const h=new Uint8Array(await crypto.subtle.digest("SHA-512",crypto.getRandomValues(new Uint8Array(32))));
     h[0]&=248; h[31]=(h[31]&63)|64;
-    let s=0n; for(let j=31;j>=0;j--) s=(s<<8n)+BigInt(h[j]);
-    const pub=ed.ExtendedPoint.BASE.multiply(s%ed.CURVE.n).toHex();
+    const pub=publicOf(ed,h);
     if(!reserved(pub)&&!taken(pub,nodes)) return [hex(h),pub];
   }
   throw new Error("Couldn't find a free ID.");
@@ -489,6 +501,75 @@ async function scopeNow(){
   const reply=await frame([64]); // 64: get default flood scope, answered by code 28 and the name
   const at=reply.indexOf("\u001c"); return at<0?null:reply.slice(at+1,at+32).split("\u0000")[0];
 }
+// ---- Backup file: private key, password and settings, read back from the board ----
+const BACKUP=("name lat lon radio tx path.hash.mode repeat advert.interval flood.advert.interval flood.max flood.max.unscoped flood.max.advert "+
+  "rxdelay txdelay direct.txdelay dutycycle multi.acks loop.detect int.thresh agc.reset.interval radio.rxgain radio.fem.rxgain radio.fem.txgain "+
+  "powersaving adc.multiplier allow.read.only guest.password owner.info retry.preset direct.retry direct.retry.heard direct.retry.margin "+
+  "direct.retry.count direct.retry.base direct.retry.step direct.retry.cr flood.retry.count flood.retry.path flood.retry.group.path "+
+  "flood.retry.advert flood.retry.prefixes flood.retry.ignore flood.retry.bridge battery.alert.low battery.alert.critical clock.sync.samples").split(" ");
+const BACKUP_COMPANION="name lat lon radio tx path.hash.mode multi.acks rxdelay txdelay direct.txdelay agc.reset.interval int.thresh".split(" ");
+let backup;
+function forgetBackup(){backup=undefined; $("backupbox").hidden=true}
+// Nothing read here may reach log() or an error message: it includes the private key.
+async function readBackup(pin){
+  const c=pin!==undefined;
+  log("Reading the board's settings for your backup. This takes up to a minute. Don't unplug.");
+  const pub=(await ask("get public.key"))?.trim().toLowerCase(), prv=(await ask("get prv.key"))?.trim().toLowerCase();
+  buf="";
+  if(!/^[0-9a-f]{64}$/.test(pub||"")||!/^[0-9a-f]{128}$/.test(prv||"")) throw new Error("the board didn't give its private key");
+  const ed=await loadEd().catch(()=>null);
+  if(ed&&publicOf(ed,prv.match(/../g).map(x=>parseInt(x,16)))!==pub) throw new Error("the private key was garbled on the way");
+  const password=c?null:await ask("get password"), set=[], notes=[]; buf="";
+  for(const key of c?BACKUP_COMPANION:BACKUP){
+    const v=await ask("get "+key);
+    if(v===null) continue; // this board doesn't have that setting
+    const value=key==="dutycycle"?v.replace(/%\s*$/,""):v;
+    // A custom retry preset has no name to set; its separate values follow it.
+    if((/^<|\(/.test(value)&&!/^(name|owner\.info|guest\.password)$/.test(key))||value==="custom") notes.push(key+": "+value);
+    else set.push("set "+key+" "+value);
+  }
+  if(!set.some(x=>x.startsWith("set name "))||!set.some(x=>x.startsWith("set radio "))) throw new Error("the board stopped answering");
+  if(c){
+    set.push("set pin "+pin);
+    if(SCOPE) notes.push("Region scope: "+SCOPE+" (set it in the phone app)");
+  }else{
+    const alert=await ask("get battery.alert"), where=await ask("get battery.alert.region");
+    if(alert!==null) set.push("set battery.alert "+(alert.trim()==="on"&&where&&!where.startsWith("<")?"on "+where.trim():alert.trim()));
+    const mesh=await ask("get clock.sync.mesh"); if(mesh!==null) set.push("set clock.sync.mesh "+mesh.trim().split(" ")[0]);
+    if(await regionsWrong()===false) set.push(...SETTINGS.filter(x=>x.startsWith("region ")));
+    for(const q of ["region","region home","get flood.rule"]){const t=await askText(q); if(t?.trim()) notes.push(q+":",...t.trim().split(/\r?\n/).map(x=>"  "+x.trimEnd()))}
+    if(password===null) notes.push("The admin password couldn't be read. Write it down yourself.");
+  }
+  buf="";
+  const name=set.find(x=>x.startsWith("set name ")).slice(9).trim(), id=pub.slice(0,4).toUpperCase();
+  const text=[
+    "MESHCORE "+(c?"COMPANION":"REPEATER")+" BACKUP - KEEP THIS FILE PRIVATE",
+    "Anyone who has it can copy this board's identity. Don't email or post it.","",
+    "Name:        "+name,"ID:          "+id,"Public key:  "+pub,"Private key: "+prv,
+    ...(password!==null?["Password:    "+password]:[]),
+    "Saved:       "+new Date().toLocaleString(),"",
+    "TO RESTORE ONTO A REPLACEMENT BOARD",
+    "1. Flash Keymind Cascade, then connect the board by USB and open its command line.",
+    "2. Send the commands below one at a time.",
+    "3. Don't run two boards with the same private key at once.","",
+    ...set,...(password?["password "+password]:[]),"set prv.key "+prv,"reboot","",
+    ...(notes.length?["FOR REFERENCE (not commands)",...notes,""]:[]),
+    ...(c?["Contacts, channels and messages are not in this file. Export them from the phone app.",""]:[])
+  ].join("\r\n");
+  return {name,text,file:"meshcore-backup-"+(name.replace(/[^a-z0-9]+/gi,"-").replace(/^-|-$/g,"")||"board")+"-"+id+".txt"};
+}
+async function offerBackup(pin){
+  try{backup=await readBackup(pin)}
+  catch(e){return showError("Your board is set up, but the backup file couldn't be made: "+e.message+"."+(pin===undefined?" Click Verify to try again.":""))}
+  $("backupname").textContent=backup.name; $("backupbox").hidden=false; $("backupbox").scrollIntoView({block:"center"});
+  log("Your backup is ready. Click “Save backup file” and keep it private.");
+}
+$("savebackup").onclick=()=>{
+  const url=URL.createObjectURL(new Blob([backup.text],{type:"text/plain"}));
+  download(url,backup.file); setTimeout(()=>URL.revokeObjectURL(url),60000);
+  log("Saved "+backup.file+" to your downloads. Check that it's there before you close this page.");
+};
+
 async function setupCompanion(){
   const name=$("name").value.trim(), pin=$("pin").value.trim(), lat=$("lat").value, lon=$("lon").value;
   if(!name) throw new Error("Type your name first.");
@@ -503,11 +584,13 @@ async function setupCompanion(){
   await cmd("set 2.4ghz on").catch(()=>{});
   await cmd("set bluetooth on").catch(()=>log("Couldn't turn Bluetooth on. If your phone can't find the board, use Check or change settings."));
   if(SCOPE) await setScope();
+  await offerBackup(pin);
   await write("reboot"); await wait(500); await close();
   log("Done. Your companion is restarting. Now pair it in the phone app"+(THUMB?".":" and add #mbsmesh."));
 }
 
 async function setup(){
+  forgetBackup(); // never offer the last board's file for this one
   if(companion()) return setupCompanion();
   const name=shortName(), lat=+$("lat").value, lon=+$("lon").value, pw=$("pw").value;
   if(!name||!$("lat").value||!$("lon").value||!pw) throw new Error("Fill in every field first.");
@@ -531,13 +614,14 @@ async function setup(){
     const [prv,next]=await newKey(list.nodes); await cmd("set prv.key "+prv,true); pub=next;
   }else if(reserved(pub)||taken(pub,list.nodes)) log("Warning: duplicate ID kept.");
   expected=pub; await write("reboot"); await wait(500); await close();
-  $("verify").disabled=false; log("Rebooting. Wait 10 seconds, then click Verify.");
+  $("verify").disabled=false; log("Rebooting. Wait 10 seconds, then click Verify. After that you can save a backup of its key and settings.");
 }
 
 async function verify(){
   talkingToCompanion=false; await open();
   if(await publicKey()!==expected) throw new Error("Key doesn't match. Don't deploy yet.");
   await cmd("advert"); log("Done. ID "+expected.slice(0,4).toUpperCase()+"\n"+expected);
+  await offerBackup();
 }
 
 // ---- Check or change a board that is already running ----
