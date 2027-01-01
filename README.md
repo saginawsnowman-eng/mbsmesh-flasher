@@ -89,8 +89,8 @@ Look after these:
    | `site/update.py` | `CENTER`, `RADIUS_KM`, `MESHMAPPER`, and the node sources in `nodes()` |
    | `site/logo.png`, `site/favicon.png` | Your artwork |
 
-5. **Ask before using another group's node list.** Remove the West Michigan source and its credit
-   unless they have agreed to your use. The MBS logo belongs to MBS Mesh.
+5. **Ask before using another group's node list.** Remove the West Michigan and Thumb Mesh sources and
+   their credits unless they have agreed to your use. The MBS logo belongs to MBS Mesh.
 6. Commit to `main`. The first publish takes several minutes; your address is shown at the end of the run.
 
 If your group only differs by a few settings, you may not need a fork: see `THUMB` in `site/index.html`
@@ -125,5 +125,5 @@ firmware, bootloaders and pictures the page downloads, which keep their own auth
 
 MeshCore is © Scott Powell / rippleradios.com and contributors. Keymind Cascade builds are published
 by mikecarper. The OTAFIX bootloader is by oltaco and mikecarper, building on Adafruit's. USB flashing
-and board pictures come from the MeshCore web flasher by Rastislav Vysoky. Node list thanks to
-West Michigan Mesh. See `site/licenses.txt`.
+and board pictures come from the MeshCore web flasher by Rastislav Vysoky. Node lists thanks to
+West Michigan Mesh and Thumb Mesh. See `site/licenses.txt`.

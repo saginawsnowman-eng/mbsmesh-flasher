@@ -5,6 +5,7 @@ os.chdir(os.path.dirname(os.path.abspath(__file__)))
 CENTER, RADIUS_KM = (43.55, -84.05), 160   # Tri-Cities
 MESHMAPPER = "https://mbs.meshmapper.net/"
 WESTMICH = "https://map.westmichmesh.org"
+THUMBMESH = "https://corescope.thumbmesh.com"
 
 def get(url):
     headers = {"User-Agent": "mbsmesh"}
@@ -14,7 +15,7 @@ def get(url):
         headers["X-API-Key"] = os.environ["MESHMAPPER_API_KEY"]
     # GitHub hiccups are worth waiting out. The node servers are slow, so don't keep hammering them.
     attempts = 7 if "github" in url else 2
-    wait = 60 if url.startswith(("https://cs.tarratt.net/", WESTMICH)) else 300
+    wait = 60 if url.startswith(("https://cs.tarratt.net/", WESTMICH, THUMBMESH)) else 300
     for attempt in range(attempts):
         try:
             return urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=wait).read()
@@ -135,10 +136,10 @@ def km(lat, lon):
     h = math.sin((y-a)/2)**2 + math.cos(a)*math.cos(y)*math.sin((x-b)/2)**2
     return 12742*math.asin(math.sqrt(h))
 
-def west_michigan():
-    """West Michigan Mesh's analyzer, used with their permission. Covers far more than our area."""
+def nearby(base):
+    """Another group's analyzer. These cover far more than our area."""
     found = {}
-    for key, n in analyzer(WESTMICH).items():
+    for key, n in analyzer(base).items():
         try: lat, lon = float(n.get("lat") or 0), float(n.get("lon") or 0)
         except (TypeError, ValueError): lat = lon = 0
         # Keep ones near us, and ones with no location since they could be.
@@ -202,7 +203,8 @@ def meshmapper():
 
 def nodes():
     found, missing = {}, []
-    sources = [("public map", public_map), ("CoreScope", corescope), ("West Michigan", west_michigan)]
+    sources = [("public map", public_map), ("CoreScope", corescope), ("West Michigan", lambda: nearby(WESTMICH)),  # used with their permission
+               ("Thumb Mesh", lambda: nearby(THUMBMESH))]
     if os.environ.get("MESHMAPPER_API_KEY"): sources.append(("MeshMapper", meshmapper))
     for label, source in sources:
         try:
