@@ -72,7 +72,8 @@ Look after these:
 
 ## Changing settings or wording
 
-1. Work on the `next` branch. A push there runs a trial build that publishes nothing.
+1. Work on the `next` branch. A push there publishes a test copy to `mbsmesh-flasher-dev` and leaves the live
+   pages alone. In your own fork, change that name in `.github/workflows/preview.yml` and `site/index.html`.
 2. Settings are the `SETTINGS` and `THUMB_SETTINGS` lists in `site/index.html`. Change the matching list in `tests/check.py`
    too, or the check will stop the publish. The radio line also appears in `setupCompanion` in the page.
 3. Run `python3 tests/check.py code`.

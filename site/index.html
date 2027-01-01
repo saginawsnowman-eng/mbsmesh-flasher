@@ -243,6 +243,13 @@ if(THUMB){
   $("about").textContent="A test copy of the MBSmesh flasher with Thumb Mesh settings. It installs Keymind Cascade firmware, puts repeaters in the thumb home region and sets companions to the mi region. Repeaters get Thumb Mesh’s own settings. Repeater names get thumbmesh.com added unless you untick the box.";
   $("companionsteps").innerHTML="<li>Pair over Bluetooth with your new PIN.</li><li>Check your region scope is <code>mi</code>.</li><li>Send an advert and say hi.</li>";
 }
+// The copy built from the next branch has its own address. Say so, so nobody mistakes it for the real page.
+if(/^mbsmesh-flasher-dev\./.test(location.hostname)){
+  document.title="TEST COPY: "+document.title;
+  const p=document.createElement("p"), live=document.createElement("a");
+  p.className="notice"; p.style.padding="1rem 1.25rem"; live.href="https://mbsmesh-flasher.saginawsnowman.workers.dev"+(THUMB?"/thumb":""); live.textContent="regular flasher";
+  p.append("Test copy, for trying new features before they go live. Otherwise use the ",live,"."); document.querySelector("main").prepend(p);
+}
 // Name boxes: keep the hints, length limit and preview in step with the tick boxes.
 function naming(){
   for(const e of document.querySelectorAll(".domain")) e.textContent=DOMAIN;
