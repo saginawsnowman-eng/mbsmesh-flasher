@@ -42,6 +42,11 @@ Questions or problems? Email [flasher@mbsmesh.com](mailto:flasher@mbsmesh.com).
 | `set guest.password` (blank), `set guest on` | **Anyone can log in as a guest without a password** to read status and basic telemetry. Guests can't change settings |
 | `region ...` | midwest → mi → mi-central → mbs (`thumb` on `/thumb`), home region `mbs` |
 
+`/thumb` has its own list, `THUMB_SETTINGS`. It differs from the table in these: `set rxdelay 3.5`,
+`set loop.detect moderate`, `set int.thresh 8`, **`set powersaving on`**, `region default mi`, a standard timing of
+`txdelay 1.5` and `direct.txdelay 0.8`, and `set tx 22`. Boards that ship below 22 keep their own power, because
+most of them have an amplifier that 22 could overdrive.
+
 Transmit delays depend on the site type picked on the page. The firmware also limits `#wardriving`
 relaying to 3 hops by default; the flasher does not change that.
 
@@ -67,7 +72,7 @@ Look after these:
 ## Changing settings or wording
 
 1. Work on the `next` branch. A push there runs a trial build that publishes nothing.
-2. Settings are the `SETTINGS` list in `site/index.html`. Change the matching list in `tests/check.py`
+2. Settings are the `SETTINGS` and `THUMB_SETTINGS` lists in `site/index.html`. Change the matching list in `tests/check.py`
    too, or the check will stop the publish. The radio line also appears in `setupCompanion` in the page.
 3. Run `python3 tests/check.py code`.
 4. Merge `next` into `main` to publish.

@@ -14,6 +14,12 @@ SETTINGS = ["set radio 910.525,62.5,7,5", "set path.hash.mode 1", "set advert.in
     "region put mi-central mi", "region put mbs mi-central", "region allowf *",
     "region home mbs", "region save"]
 
+THUMB_SETTINGS = ["set radio 910.525,62.5,7,5", "set path.hash.mode 1", "set advert.interval 240",
+    "set flood.advert.interval 24", "set agc.reset.interval 500", "set flood.max.unscoped 5",
+    "set guest.password ", "set guest on", "set rxdelay 3.5", "set dutycycle 100", "set loop.detect moderate", "set int.thresh 8",
+    "set powersaving on", "region put midwest", "region put mi midwest", "region put mi-central mi", "region put thumb mi-central",
+    "region allowf *", "region home thumb", "region save", "region default mi"]
+
 def code():
     compile(read("site/update.py"), "update.py", "exec")
     page = read("site/index.html")
@@ -25,6 +31,8 @@ def code():
         need(subprocess.run(["node", "--check", path]).returncode == 0, "page script has an error")
     found = re.search(r"const SETTINGS=(\[.*?\]);", page, re.S)
     need(found and json.loads(found.group(1)) == SETTINGS, "MBS settings differ from the expected list")
+    found = re.search(r"const THUMB_SETTINGS=(\[.*?\]);", page, re.S)
+    need(found and json.loads(found.group(1)) == THUMB_SETTINGS, "Thumb Mesh settings differ from the expected list")
     need('id="agree"' in page and "Use at your own risk" in page, "risk notice is missing")
     need("if(!agreed()) return;" in page, "risk box no longer guards the buttons")
     need("Credits" in page, "credits are missing")
@@ -37,7 +45,7 @@ def code():
     delays = re.search(r'<select id="delay">(.*?)</select>', page, re.S).group(1)
     need(all(0 <= float(x) <= 2 for v in re.findall(r'value="([^"]*)"', delays) for x in v.split(",")), "the firmware only accepts transmit delays from 0 to 2")
     need(read("site/licenses.txt").count("Permission is hereby granted") >= 3, "licence texts are incomplete")
-    need(page.count("set radio 910.525,62.5,7,5") == 2, "companion and repeater radio settings differ")
+    need(page.count("set radio 910.525,62.5,7,5") == 3, "companion and repeater radio settings differ")
 
 def data():
     manifest = json.loads(read("site/manifest.json"))

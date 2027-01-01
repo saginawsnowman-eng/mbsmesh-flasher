@@ -214,8 +214,14 @@ const SETTINGS=["set radio 910.525,62.5,7,5","set path.hash.mode 1","set advert.
 "set flood.advert.interval 24","set agc.reset.interval 500","set flood.max.unscoped 5","set guest.password ","set guest on","set rxdelay 3","set dutycycle 100","set powersaving off",
 "region put midwest","region put mi midwest","region put mi-central mi","region put mbs mi-central",
 "region allowf *","region home mbs","region save"];
-// Thumb Mesh uses the same list with its own name for the home region.
-if(THUMB) SETTINGS.forEach((x,i)=>SETTINGS[i]=x.replace(/\bmbs$| mbs(?= )/,m=>m.replace("mbs","thumb")));
+// Thumb Mesh settings. Transmit delays and power are handled in setup().
+const THUMB_SETTINGS=["set radio 910.525,62.5,7,5","set path.hash.mode 1","set advert.interval 240",
+"set flood.advert.interval 24","set agc.reset.interval 500","set flood.max.unscoped 5","set guest.password ","set guest on","set rxdelay 3.5","set dutycycle 100",
+"set loop.detect moderate","set int.thresh 8","set powersaving on",
+"region put midwest","region put mi midwest","region put mi-central mi","region put thumb mi-central",
+"region allowf *","region home thumb","region save","region default mi"];
+if(THUMB) SETTINGS.splice(0,SETTINGS.length,...THUMB_SETTINGS);
+const TX=THUMB?22:null; // transmit power; null leaves the board's own
 const $=id=>document.getElementById(id), log=t=>{
   const l=$("log"); l.textContent+=t+"\n"; $("dock").hidden=false; l.scrollTop=l.scrollHeight;
   document.body.style.paddingBottom=$("dock").offsetHeight+"px";
@@ -224,10 +230,11 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 let manifest, port, reader, buf="", expected, talkingToCompanion=false;
 
 if(THUMB){
+  $("delay").prepend(new Option("Thumb Mesh standard","1.5,0.8",true,true)); $("delay").selectedIndex=0;
   document.title="Thumb Mesh flasher (test)"; document.querySelector("h1").textContent="Thumb Mesh flasher (test)";
   document.querySelector('img[src="logo.png"]').remove();
   document.querySelector('a[href="https://mbsmesh.com"]').parentElement.textContent="Test page, hosted by MBSmesh.";
-  $("about").textContent="A test copy of the MBSmesh flasher with Thumb Mesh settings. It installs Keymind Cascade firmware, puts repeaters in the thumb home region and sets companions to the mi region. Radio and other settings match the MBS page. Repeater names get thumbmesh.com added unless you untick the box.";
+  $("about").textContent="A test copy of the MBSmesh flasher with Thumb Mesh settings. It installs Keymind Cascade firmware, puts repeaters in the thumb home region and sets companions to the mi region. Repeaters get Thumb Mesh’s own settings. Repeater names get thumbmesh.com added unless you untick the box.";
   $("companionsteps").innerHTML="<li>Pair over Bluetooth with your new PIN.</li><li>Check your region scope is <code>mi</code>.</li><li>Send an advert and say hi.</li>";
 }
 // Name boxes: keep the hints, length limit and preview in step with the tick boxes.
@@ -536,7 +543,7 @@ async function readBackup(pin){
     if(alert!==null) set.push("set battery.alert "+(alert.trim()==="on"&&where&&!where.startsWith("<")?"on "+where.trim():alert.trim()));
     const mesh=await ask("get clock.sync.mesh"); if(mesh!==null) set.push("set clock.sync.mesh "+mesh.trim().split(" ")[0]);
     if(await regionsWrong()===false) set.push(...SETTINGS.filter(x=>x.startsWith("region ")));
-    for(const q of ["region","region home","get flood.rule"]){const t=await askText(q); if(t?.trim()) notes.push(q+":",...t.trim().split(/\r?\n/).map(x=>"  "+x.trimEnd()))}
+    for(const q of ["region","region home","region default","get flood.rule"]){const t=await askText(q); if(t?.trim()) notes.push(q+":",...t.trim().split(/\r?\n/).map(x=>"  "+x.trimEnd()))}
     if(password===null) notes.push("The admin password couldn't be read. Write it down yourself.");
   }
   buf="";
@@ -601,6 +608,12 @@ async function setup(){
   for(const c of SETTINGS) await cmd(c).catch(e=>{if(c!=="set guest on")throw e; log("This firmware has no guest login switch. Setup continues.")});
   // Only boards with a radio front-end amplifier have this switch; the others refuse it.
   await cmd("set radio.fem.rxgain off").catch(()=>log("This board has no receive amplifier switch. Setup continues."));
+  // Boards with their own amplifier or a lower limit ship below 22. Raising those could overdrive the amplifier.
+  if(TX!==null){
+    const tx=await ask("get tx");
+    if(tx!==null&&+tx<TX) log("Transmit power left at this board's own "+tx.trim()+", not "+TX+". Boards with a built-in amplifier use a lower number.");
+    else await cmd("set tx "+TX);
+  }
   // Low-battery warnings, sent to #repeaters within the home region. A board without the feature still finishes setup.
   await cmd("set battery.alert on "+HOME).then(()=>log("Low-battery alerts will go to the #repeaters channel."),
     ()=>log("Couldn't turn on low-battery alerts on this board. Setup continues."));
@@ -672,7 +685,9 @@ async function regionsWrong(){
   }
   const want={"midwest":"*","mi":"midwest","mi-central":"mi",[HOME]:"mi-central"};
   const ok=found["*"]?.flood && Object.entries(want).every(([n,p])=>found[n]?.parent===p&&found[n].flood) && new RegExp("home is (now )?"+HOME+"\\b").test(home);
-  return !ok;
+  if(!ok||!THUMB) return !ok;
+  const def=await askText("region default"); if(def===null) return null;
+  return !/default scope is mi\b(?!-)/.test(def);
 }
 
 async function check(){
@@ -705,11 +720,18 @@ async function check(){
     if(alerts===null){unread++; row("? Battery alerts: couldn't read them")}
     else if(/^on\b/i.test(alerts.trim())) good++;
     else{bad++; row("Low-battery alerts are off",["set battery.alert on "+HOME])}
+    if(TX!==null){
+      const tx=await ask("get tx");
+      if(tx===null){unread++; row("? tx: couldn't read it")}
+      else if(+tx===TX) good++;
+      else if(+tx>TX){bad++; row("tx is "+tx+", "+GROUP+" uses "+TX,["set tx "+TX])}
+      else row("! Transmit power is "+tx+", "+GROUP+" uses "+TX+". Left alone, because boards with a built-in amplifier use a lower number.");
+    }
     const gain=await ask("get radio.fem.rxgain"); // boards without the amplifier switch give no answer
     if(gain!==null&&/^on\b/i.test(gain.trim())){bad++; row("Receive amplifier (radio.fem.rxgain) is on, "+GROUP+" uses off",["set radio.fem.rxgain off"])}
     else if(gain!==null&&/^off\b/i.test(gain.trim())) good++;
     if(wrong===null){unread++; row("? Regions: couldn't read them")}
-    else if(wrong){bad++; row("Regions don't match midwest → mi → mi-central → "+HOME,SETTINGS.filter(x=>x.startsWith("region ")))}
+    else if(wrong){bad++; row("Regions don't match midwest → mi → mi-central → "+HOME+(THUMB?", default mi":""),SETTINGS.filter(x=>x.startsWith("region ")))}
     else good++;
     if(suffix("tadddomain")&&name!==null&&!name.toLowerCase().includes(DOMAIN)) row("! The name doesn't end in "+DOMAIN+". Change it below if you want to.");
     const tx=await ask("get txdelay"), direct=await ask("get direct.txdelay");
