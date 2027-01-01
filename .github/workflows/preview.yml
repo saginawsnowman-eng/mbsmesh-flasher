@@ -1,16 +1,23 @@
-name: Trial build (publishes nothing)
+name: Test copy (live pages are not touched)
+# Publishes the `next` branch to its own address, mbsmesh-flasher-dev. The twice-daily run
+# keeps its ID list fresh, because setup is refused once that list is a day old.
 on:
   push:
     branches: [next]
+  workflow_dispatch:
+  schedule:
+    - cron: "47 */12 * * *"
 permissions:
   contents: read
 jobs:
   trial:
     runs-on: ubuntu-latest
-    env:
-      SKIP_NODES: "1"
+    timeout-minutes: 45
+    concurrency: test-copy
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: next
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -18,4 +25,10 @@ jobs:
       - run: python3 site/update.py
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MESHMAPPER_API_KEY: ${{ secrets.MESHMAPPER_API_KEY }}
       - run: python3 tests/check.py data
+      - name: Send the test copy to Cloudflare
+        run: npx --yes wrangler@4 deploy --name mbsmesh-flasher-dev
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
