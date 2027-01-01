@@ -4,7 +4,6 @@ import hashlib, io, json, math, os, re, shutil, time, urllib.request, zipfile
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 CENTER, RADIUS_KM = (43.55, -84.05), 160   # Tri-Cities
 MESHMAPPER = "https://mbs.meshmapper.net/"
-WESTMICH = "https://map.westmichmesh.org"
 THUMBMESH = "https://corescope.thumbmesh.com"
 
 def get(url):
@@ -15,7 +14,7 @@ def get(url):
         headers["X-API-Key"] = os.environ["MESHMAPPER_API_KEY"]
     # GitHub hiccups are worth waiting out. The node servers are slow, so don't keep hammering them.
     attempts = 7 if "github" in url else 2
-    wait = 60 if url.startswith(("https://cs.tarratt.net/", WESTMICH, THUMBMESH)) else 300
+    wait = 60 if url.startswith(THUMBMESH) else 300
     for attempt in range(attempts):
         try:
             return urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=wait).read()
@@ -127,19 +126,16 @@ def analyzer(base):
     if not found: raise SystemExit("The analyzer returned no repeaters")
     return found
 
-def corescope():
-    return {k: n.get("name") or "?" for k, n in analyzer("https://cs.tarratt.net").items()}
-
 def km(lat, lon):
     """Distance from the Tri-Cities."""
     a, b, y, x = map(math.radians, (*CENTER, lat, lon))
     h = math.sin((y-a)/2)**2 + math.cos(a)*math.cos(y)*math.sin((x-b)/2)**2
     return 12742*math.asin(math.sqrt(h))
 
-def nearby(base):
-    """Another group's analyzer. These cover far more than our area."""
+def thumb_mesh():
+    """Thumb Mesh's analyzer. It covers far more than our area."""
     found = {}
-    for key, n in analyzer(base).items():
+    for key, n in analyzer(THUMBMESH).items():
         try: lat, lon = float(n.get("lat") or 0), float(n.get("lon") or 0)
         except (TypeError, ValueError): lat = lon = 0
         # Keep ones near us, and ones with no location since they could be.
@@ -203,8 +199,7 @@ def meshmapper():
 
 def nodes():
     found, missing = {}, []
-    sources = [("public map", public_map), ("CoreScope", corescope), ("West Michigan", lambda: nearby(WESTMICH)),  # used with their permission
-               ("Thumb Mesh", lambda: nearby(THUMBMESH))]
+    sources = [("public map", public_map), ("Thumb Mesh", thumb_mesh)]
     if os.environ.get("MESHMAPPER_API_KEY"): sources.append(("MeshMapper", meshmapper))
     for label, source in sources:
         try:
