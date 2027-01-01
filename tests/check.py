@@ -34,6 +34,8 @@ def code():
     need("prv.key" not in tools, "the settings checker must never change the identity key")
     reader = page[page.index("async function readBackup("):page.index("async function offerBackup(")]
     need(reader.count("log(") == 1 and "cmd(" not in reader, "the backup must not put secrets in Messages")
+    delays = re.search(r'<select id="delay">(.*?)</select>', page, re.S).group(1)
+    need(all(0 <= float(x) <= 2 for v in re.findall(r'value="([^"]*)"', delays) for x in v.split(",")), "the firmware only accepts transmit delays from 0 to 2")
     need(read("site/licenses.txt").count("Permission is hereby granted") >= 3, "licence texts are incomplete")
     need(page.count("set radio 910.525,62.5,7,5") == 2, "companion and repeater radio settings differ")
 
