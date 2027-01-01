@@ -212,7 +212,7 @@ const nameRule=box=>"up to "+nameMax(box)+" characters"+(suffix(box)?", “"+suf
 const SCOPE=THUMB?"mi":""; // companion's default region
 // MBS Mesh settings (match mbsmesh.com/#repeater-settings)
 const SETTINGS=["set radio 910.525,62.5,7,5","set path.hash.mode 1","set advert.interval 240",
-"set flood.advert.interval 24","set agc.reset.interval 500","set flood.max.unscoped 5","set guest.password ","set rxdelay 3","set dutycycle 100","set powersaving off",
+"set flood.advert.interval 24","set agc.reset.interval 500","set flood.max.unscoped 5","set guest.password ","set guest on","set rxdelay 3","set dutycycle 100","set powersaving off",
 "region put midwest","region put mi midwest","region put mi-central mi","region put mbs mi-central",
 "region allowf *","region home mbs","region save"];
 // Thumb Mesh uses the same list with its own name for the home region.
@@ -504,7 +504,7 @@ async function scopeNow(){
 // ---- Backup file: private key, password and settings, read back from the board ----
 const BACKUP=("name lat lon radio tx path.hash.mode repeat advert.interval flood.advert.interval flood.max flood.max.unscoped flood.max.advert "+
   "rxdelay txdelay direct.txdelay dutycycle multi.acks loop.detect int.thresh agc.reset.interval radio.rxgain radio.fem.rxgain radio.fem.txgain "+
-  "powersaving adc.multiplier allow.read.only guest.password owner.info retry.preset direct.retry direct.retry.heard direct.retry.margin "+
+  "powersaving adc.multiplier allow.read.only guest.password guest owner.info retry.preset direct.retry direct.retry.heard direct.retry.margin "+
   "direct.retry.count direct.retry.base direct.retry.step direct.retry.cr flood.retry.count flood.retry.path flood.retry.group.path "+
   "flood.retry.advert flood.retry.prefixes flood.retry.ignore flood.retry.bridge battery.alert.low battery.alert.critical clock.sync.samples").split(" ");
 const BACKUP_COMPANION="name lat lon radio tx path.hash.mode multi.acks rxdelay txdelay direct.txdelay agc.reset.interval int.thresh".split(" ");
@@ -598,7 +598,8 @@ async function setup(){
   if(Date.now()/1000-list.time>86400) throw new Error("The ID list is over a day old. Tell the site admin.");
   if(list.missing?.length) log("Warning: the duplicate check is incomplete. Not checked: "+list.missing.join(", "));
   talkingToCompanion=false; await open();
-  for(const c of SETTINGS) await cmd(c);
+  // Older firmware may not have the guest switch; setup still finishes there.
+  for(const c of SETTINGS) await cmd(c).catch(e=>{if(c!=="set guest on")throw e; log("This firmware has no guest login switch. Setup continues.")});
   // Only boards with a radio front-end amplifier have this switch; the others refuse it.
   await cmd("set radio.fem.rxgain off").catch(()=>log("This board has no receive amplifier switch. Setup continues."));
   // Low-battery warnings, sent to #repeaters within the home region. A board without the feature still finishes setup.

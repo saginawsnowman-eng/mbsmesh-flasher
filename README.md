@@ -39,7 +39,7 @@ Questions or problems? Email [flasher@mbsmesh.com](mailto:flasher@mbsmesh.com).
 | `set path.hash.mode 1` | 2-byte path IDs; repeaters on the route need firmware 1.14 or newer |
 | `set advert.interval 240`, `set flood.advert.interval 24` | How often the repeater announces itself (minutes, hours) |
 | `set rxdelay 3` | Receive processing delay |
-| `set guest.password` (blank) | No guest password |
+| `set guest.password` (blank), `set guest on` | **Anyone can log in as a guest without a password** to read status and basic telemetry. Guests can't change settings |
 | `region ...` | midwest → mi → mi-central → mbs (`thumb` on `/thumb`), home region `mbs` |
 
 Transmit delays depend on the site type picked on the page. The firmware also limits `#wardriving`

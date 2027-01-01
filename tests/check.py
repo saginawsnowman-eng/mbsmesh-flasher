@@ -10,7 +10,7 @@ def need(ok, message):
 # Change these here AND in site/index.html when the group changes its settings.
 SETTINGS = ["set radio 910.525,62.5,7,5", "set path.hash.mode 1", "set advert.interval 240",
     "set flood.advert.interval 24", "set agc.reset.interval 500", "set flood.max.unscoped 5",
-    "set guest.password ", "set rxdelay 3", "set dutycycle 100", "set powersaving off", "region put midwest", "region put mi midwest",
+    "set guest.password ", "set guest on", "set rxdelay 3", "set dutycycle 100", "set powersaving off", "region put midwest", "region put mi midwest",
     "region put mi-central mi", "region put mbs mi-central", "region allowf *",
     "region home mbs", "region save"]
 
