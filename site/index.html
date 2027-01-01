@@ -129,6 +129,12 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--code);border:1p
 <option value="1.5,1">Grain elevator, silo, tall barn, 10–20</option>
 <option value="0.3,0.1">Low or local, 1–3 neighbors</option>
 <option value="2,2">Mobile</option></select></label>
+<details class="rep">
+<summary>Upgrading a repeater? Keep its identity (optional)</summary>
+<p>You only need this if you erased the board or are moving to a new one. Otherwise the repeater keeps its key by itself.</p>
+<label>Existing private key (128 characters)<input id="oldkey" type="password" autocomplete="off" spellcheck="false"></label>
+<p>It goes straight to your board over USB and isn’t uploaded. To read it from the old repeater, connect it by USB and send <code>get prv.key</code>, or use its backup file. Never run two repeaters with the same key.</p>
+</details>
 <button id="setup">Set up repeater</button>
 <button id="verify" class="rep" disabled>Verify after reboot</button>
 <div id="backupbox" class="notice" hidden>
@@ -361,7 +367,7 @@ $("role").onchange=()=>{
   $("name").maxLength=31; $("name").value="";
   if(c) $("namelabel").textContent="Your name on the mesh, for example first name and town"; else naming();
   $("setup").textContent=c?"Set up companion":"Set up repeater";
-  expected=undefined; $("verify").disabled=true; forgetBackup(); showBoards();
+  expected=undefined; $("verify").disabled=true; forgetBackup(); $("oldkey").value=""; showBoards();
 };
 
 async function open(retry){
@@ -595,15 +601,33 @@ async function setupCompanion(){
   log("Done. Your companion is restarting. Now pair it in the phone app"+(THUMB?".":" and add #mbsmesh."));
 }
 
+// The key typed in step 2, or "" for none. Error messages must never repeat it.
+function oldKey(){
+  const typed=$("oldkey").value.replace(/\s/g,"").toLowerCase();
+  if(typed&&!/^[0-9a-f]{128}$/.test(typed)) throw new Error(/^[0-9a-f]{64}$/.test(typed)?
+    "That looks like the public key. The private key has 128 characters.":
+    "The private key should be 128 characters, using only 0-9 and A-F. Yours has "+typed.length+". Nothing was changed.");
+  return typed;
+}
+// Give the board its old identity. Returns the public key the board worked out from it.
+async function restoreKey(prv){
+  const reply=await cmd("set prv.key "+prv,true).catch(()=>{throw new Error("The board refused that private key, so setup stopped. Check that you copied all of it.")});
+  const pub=reply.match(/New pubkey:\s*([0-9a-f]{64})/i)?.[1].toLowerCase(); buf="";
+  if(!pub) throw new Error("The board didn't confirm the private key. Click the button to try again.");
+  return pub;
+}
 async function setup(){
   forgetBackup(); // never offer the last board's file for this one
   if(companion()) return setupCompanion();
   const name=shortName(), lat=+$("lat").value, lon=+$("lon").value, pw=$("pw").value;
   if(!name||!$("lat").value||!$("lon").value||!pw) throw new Error("Fill in every field first.");
+  const prv=oldKey();
   const list=await (await fetch("nodes.json",{cache:"no-store"})).json();
   if(Date.now()/1000-list.time>86400) throw new Error("The ID list is over a day old. Tell the site admin.");
   if(list.missing?.length) log("Warning: the duplicate check is incomplete. Not checked: "+list.missing.join(", "));
   talkingToCompanion=false; await open();
+  const restored=prv&&await restoreKey(prv);
+  if(restored) log("Existing key accepted. ID "+restored.slice(0,4).toUpperCase()+(list.nodes[restored]?", known as “"+list.nodes[restored]+"”":"")+".");
   // Older firmware may not have the guest switch; setup still finishes there.
   for(const c of SETTINGS) await cmd(c).catch(e=>{if(c!=="set guest on")throw e; log("This firmware has no guest login switch. Setup continues.")});
   // Only boards with a radio front-end amplifier have this switch; the others refuse it.
@@ -622,11 +646,13 @@ async function setup(){
   await cmd("set name "+name+suffix("adddomain")); await cmd("set lat "+lat); await cmd("set lon "+lon);
   await cmd("password "+pw,true);
   await cmd("time "+Math.floor(Date.now()/1000)).catch(()=>log("Clock not changed."));
-  let pub=await publicKey();
-  if((reserved(pub)||taken(pub,list.nodes))&&confirm("This ID is already in use. Give the repeater a new key?")){
+  let pub=restored||await publicKey();
+  if(restored){if(taken(pub,list.nodes)) log("Warning: another node we know of has the same ID. Your existing key was kept.")}
+  else if((reserved(pub)||taken(pub,list.nodes))&&confirm("This ID is already in use. Give the repeater a new key?")){
     const [prv,next]=await newKey(list.nodes); await cmd("set prv.key "+prv,true); pub=next;
   }else if(reserved(pub)||taken(pub,list.nodes)) log("Warning: duplicate ID kept.");
   expected=pub; await write("reboot"); await wait(500); await close();
+  $("oldkey").value=""; // kept until now so a setup that stopped partway can be run again
   $("verify").disabled=false; log("Rebooting. Wait 10 seconds, then click Verify. After that you can save a backup of its key and settings.");
 }
 

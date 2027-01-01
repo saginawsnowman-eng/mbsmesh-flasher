@@ -18,6 +18,7 @@ Questions or problems? Email [flasher@mbsmesh.com](mailto:flasher@mbsmesh.com).
 - Offers the OTAFIX bootloader for nRF52 boards.
 - Sets radio, region and routing settings, name and location.
 - Checks a repeater's new ID against known nearby repeaters.
+- Can put an existing private key on a repeater, to keep its identity after an erase or on a new board.
 - Offers a backup file at the end of setup, with the private key, password or PIN, and the settings read back
   from the board. **Keep that file private.** It is made in the browser and isn't uploaded. Companion backups don't
   include contacts, channels or messages. The settings it reads are the `BACKUP` lists in `site/index.html`.

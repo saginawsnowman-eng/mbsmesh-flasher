@@ -40,6 +40,7 @@ def code():
     need("Rastislav Vysoky" in read("site/dfu.js"), "dfu.js lost its credit")
     tools = page[page.index("async function check()"):page.index("for(const [id,fn]")]
     need("prv.key" not in tools, "the settings checker must never change the identity key")
+    need("prv" not in "".join(re.findall(r"log\((.*)\);", page)), "a private key must not go to Messages")
     reader = page[page.index("async function readBackup("):page.index("async function offerBackup(")]
     need(reader.count("log(") == 1 and "cmd(" not in reader, "the backup must not put secrets in Messages")
     delays = re.search(r'<select id="delay">(.*?)</select>', page, re.S).group(1)
