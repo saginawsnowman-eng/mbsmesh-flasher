@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Run hourly on a server (cron). Writes manifest.json, nodes.json and fw/ next to this file."""
-import hashlib, io, json, math, os, re, shutil, time, urllib.request, zipfile
+import hashlib, http.client, io, json, math, os, re, shutil, time, urllib.request, zipfile
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 CENTER, RADIUS_KM = (43.55, -84.05), 160   # Tri-Cities
 MESHMAPPER = "https://mbs.meshmapper.net/"
@@ -18,7 +18,7 @@ def get(url):
     for attempt in range(attempts):
         try:
             return urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=wait).read()
-        except OSError as e:
+        except (OSError, http.client.HTTPException) as e:  # the second: a download cut off partway
             print(f"retry {attempt + 1}/{attempts} {url.split('?')[0]}: {e}", flush=True)
             if attempt == attempts - 1: raise
             time.sleep(15 * (attempt + 1))
